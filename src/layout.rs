@@ -182,10 +182,14 @@ pub fn layout_with(
             // double-count it.
             let inset_width = text_box.padding[1] + text_box.padding[3] + text_box.border * 2.0;
             let inset_height = text_box.padding[0] + text_box.padding[2] + text_box.border * 2.0;
+            // A known dimension of zero is a collapsed container, not an instruction
+            // to print the text one glyph per line.
+            let width = known.width.filter(|value| *value >= 8.0);
+            let height = known.height.filter(|value| *value >= 4.0);
             LayoutOutput {
                 size: Size {
-                    width: known.width.unwrap_or(text_width + inset_width),
-                    height: known.height.unwrap_or(text_height + inset_height),
+                    width: width.unwrap_or(text_width + inset_width),
+                    height: height.unwrap_or(text_height + inset_height),
                 },
                 ..LayoutOutput::HIDDEN
             }
