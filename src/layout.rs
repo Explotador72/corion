@@ -150,6 +150,7 @@ pub fn layout_with(
     resources: &mut Resources,
 ) -> Result<Layout, String> {
     VIEWPORT.with(|cell| cell.set((width, height)));
+    crate::style::VIEWPORT.with(|cell| cell.set((width, height)));
     let sheet = Stylesheet::from_document(node);
 
     let mut tree: TaffyTree<()> = TaffyTree::new();

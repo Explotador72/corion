@@ -72,6 +72,125 @@ pub enum TextAlign {
     Right,
 }
 
+
+thread_local! {
+    /// Viewport for vw/vh while a stylesheet declaration is resolved.
+    pub static VIEWPORT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// The root font size: `1rem` is 16px unless the root says otherwise.
+const ROOT_FONT: f32 = 16.0;
+
+/// A CSS length as pixels. `em` resolves against `font_basis`, which is the font size
+/// of the element the declaration lands on.
+pub fn resolve_px(value: &str, font_basis: f32) -> Option<f32> {
+    let value = value.trim().trim_end_matches("!important").trim();
+    if value.is_empty() || value == "auto" || value == "normal" || value == "none" {
+        return None;
+    }
+
+    // clamp(min, preferred, max) and friends.
+    for (name, arity) in [("clamp(", 3usize), ("min(", 2), ("max(", 2)] {
+        if let Some(inner) = value.strip_prefix(name).and_then(|rest| rest.strip_suffix(')')) {
+            let parts: Vec<Option<f32>> = inner
+                .split(',')
+                .map(|part| resolve_px(part, font_basis))
+                .collect();
+            if parts.len() < arity || parts.iter().any(|part| part.is_none()) {
+                return parts.into_iter().flatten().next();
+            }
+            let values: Vec<f32> = parts.into_iter().flatten().collect();
+            return Some(match name {
+                "clamp(" => values[1].clamp(values[0], values[2]),
+                "min(" => values.iter().copied().fold(f32::INFINITY, f32::min),
+                _ => values.iter().copied().fold(f32::NEG_INFINITY, f32::max),
+            });
+        }
+    }
+
+    // calc(a + b) with a single operator.
+    if let Some(inner) = value.strip_prefix("calc(").and_then(|rest| rest.strip_suffix(')')) {
+        for operator in ['+', '-', '*', '/'] {
+            if let Some((left, right)) = inner.split_once(operator) {
+                let left = resolve_px(left, font_basis);
+                let right = resolve_px(right, font_basis);
+                if let (Some(left), Some(right)) = (left, right) {
+                    return Some(match operator {
+                        '+' => left + right,
+                        '-' => left - right,
+                        '*' => left * right,
+                        _ => {
+                            if right.abs() < f32::EPSILON {
+                                left
+                            } else {
+                                left / right
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        return resolve_px(inner, font_basis);
+    }
+
+    let viewport = VIEWPORT.with(|cell| cell.get());
+    if let Some(number) = value.strip_suffix("px") {
+        return number.trim().parse().ok();
+    }
+    if let Some(number) = value.strip_suffix("rem") {
+        return number.trim().parse::<f32>().ok().map(|n| n * ROOT_FONT);
+    }
+    if let Some(number) = value.strip_suffix("em") {
+        return number.trim().parse::<f32>().ok().map(|n| n * font_basis);
+    }
+    if let Some(number) = value.strip_suffix("vw") {
+        return number.trim().parse::<f32>().ok().map(|n| n * viewport.0 / 100.0);
+    }
+    if let Some(number) = value.strip_suffix("vh") {
+        return number.trim().parse::<f32>().ok().map(|n| n * viewport.1 / 100.0);
+    }
+    if let Some(number) = value.strip_suffix("vmin") {
+        return number
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|n| n * viewport.0.min(viewport.1) / 100.0);
+    }
+    if let Some(number) = value.strip_suffix("vmax") {
+        return number
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .map(|n| n * viewport.0.max(viewport.1) / 100.0);
+    }
+    if let Some(number) = value.strip_suffix('%') {
+        // A percentage with no basis is treated as the font size, which is what a
+        // font-size percentage means.
+        return number.trim().parse::<f32>().ok().map(|n| n * font_basis / 100.0);
+    }
+    value.parse::<f32>().ok()
+}
+
+/// Pixels for a declaration that only accepts lengths.
+fn px_or(value: &str, fallback: f32, font_basis: f32) -> f32 {
+    resolve_px(value, font_basis).unwrap_or(fallback)
+}
+
+/// The four values of a box shorthand, as the CSS rules read them.
+fn box_values(value: &str, font_basis: f32) -> [f32; 4] {
+    let parts: Vec<f32> = value
+        .split_whitespace()
+        .map(|part| resolve_px(part, font_basis).unwrap_or(0.0))
+        .collect();
+    match parts.len() {
+        1 => [parts[0]; 4],
+        2 => [parts[0], parts[1], parts[0], parts[1]],
+        3 => [parts[0], parts[1], parts[2], parts[1]],
+        4 => [parts[0], parts[1], parts[2], parts[3]],
+        _ => [0.0; 4],
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Style {
     pub display: Display,
@@ -274,7 +393,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "flex-wrap" => style.wrap = value.starts_with("wrap") && !value.starts_with("wrap-reverse") || value == "wrap",
             "justify-content" => style.justify = align_of(value, Align::Start),
             "align-items" => style.align = align_of(value, Align::Stretch),
-            "gap" => { style.gap = px(value).unwrap_or(0.0); style.has_gap = true; }
+            "gap" => { style.gap = resolve_px(value, style.font_size).unwrap_or(0.0); style.has_gap = true; }
             "width" => { style.width = length(value); style.has_width = true; }
             "height" => { style.height = length(value); style.has_height = true; }
             "min-width" => style.min_width = length(value),
@@ -338,7 +457,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
             }
             "font-size" => {
-                style.font_size = px(value).unwrap_or(style.font_size);
+                style.font_size = px_or(value, style.font_size, style.font_size);
                 style.has_font_size = true;
                 if !style.has_line_height {
                     style.line_height = (style.font_size * 1.25).round();
@@ -944,10 +1063,7 @@ fn length_token(token: &str) -> Option<f32> {
 
 /// `padding: 8px` fills all four sides; the four-value form is top, right, bottom, left.
 fn box_sides(value: &str) -> [f32; 4] {
-    let parts: Vec<f32> = value
-        .split_whitespace()
-        .filter_map(|part| px(part))
-        .collect();
+    let parts: Vec<f32> = box_values(value, ROOT_FONT).to_vec();
     match parts.len() {
         1 => [parts[0]; 4],
         2 => [parts[0], parts[1], parts[0], parts[1]],
