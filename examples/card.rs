@@ -1,5 +1,5 @@
-//! A card built by a script with a style sheet, a listener and a timer: the whole
-//! M2â€“M3b slice in one picture.
+//! A CoreFrame card as an extension would build it: title, badge, value, a
+//! progress bar and a list of folders, all driven by a script.
 
 use corion::document::Document;
 use corion::script;
@@ -7,39 +7,64 @@ use corion::script;
 const MARKUP: &str = r#"
 <style>
   .card {
-    display: flex; flex-direction: column; gap: 6px;
-    padding: 12px; background-color: #14142a; border-radius: 10px;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 12px; background-color: #14142a; border: 1px solid #2a2a4a; border-radius: 10px;
   }
-  .header { font-size: 12px; color: #8d8dab; }
-  .state { font-size: 22px; color: #00d4ff; }
-  .message { font-size: 12px; color: #8d8dab; }
-  .row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 11px; color: #c3c3c3; }
-  .ok { color: #26d97f; }
-  .card.clicked { background-color: #1b1b34; }
-  .stamp { font-size: 10px; color: #5c5c78; }
+  .head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
+  .title { font-size: 13px; font-weight: 600; color: #e8e8f4; }
+  .badge {
+    font-size: 10px; font-weight: 600; color: #26d97f;
+    background-color: #14321f; padding: 2px 8px; border-radius: 999px;
+  }
+  .value { font-size: 22px; font-weight: 600; color: #00d4ff; }
+  .detail { font-size: 12px; color: #8d8dab; }
+  .bar { height: 6px; background-color: #101020; border-radius: 999px; }
+  .fill { height: 6px; background-color: #00d4ff; border-radius: 999px; }
+  .divider { height: 1px; background-color: #2a2a4a; }
+  .row { display: flex; flex-direction: row; justify-content: space-between; font-size: 11px; color: #c3c3c3; }
+  .ok { color: #26d97f; font-weight: 600; }
+  .foot { font-size: 10px; color: #5c5c78; text-align: right; }
 </style>
-<div style="padding: 16px; background-color: #0d0d1a;">
+<div style="padding: 14px; background-color: #0d0d1a;">
   <div class="card">
-    <div class="header">Dir Sync</div>
+    <div class="head">
+      <span class="title">Dir Sync</span>
+      <span class="badge">OK</span>
+    </div>
     <div class="body"></div>
   </div>
 </div>
 "#;
 
 const SCRIPT: &str = r#"
-var card = document.querySelector('.card');
-var body = card.querySelector('.body');
+var body = document.querySelector('.card .body');
 
 fetch('/api/extension/demo/get_status').then(function (response) {
   return response.json();
 }).then(function (payload) {
-  var summary = document.createElement('div');
-  summary.innerHTML =
-    '<span class="state">' + payload.state + '</span> ' +
-    '<span class="message">' + payload.message + '</span>';
-  body.appendChild(summary);
+  var value = document.createElement('div');
+  value.className = 'value';
+  value.textContent = payload.state;
+  body.appendChild(value);
+
+  var detail = document.createElement('div');
+  detail.className = 'detail';
+  detail.textContent = payload.message;
+  body.appendChild(detail);
+
+  var bar = document.createElement('div');
+  bar.className = 'bar';
+  var fill = document.createElement('div');
+  fill.className = 'fill';
+  fill.style.setProperty('width', payload.progress + '%');
+  bar.appendChild(fill);
+  body.appendChild(bar);
 
   for (var i = 0; i < payload.folders.length; i++) {
+    var divider = document.createElement('div');
+    divider.className = 'divider';
+    body.appendChild(divider);
+
     var row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = '<span>' + payload.folders[i].name + '</span>' +
@@ -47,49 +72,36 @@ fetch('/api/extension/demo/get_status').then(function (response) {
     body.appendChild(row);
   }
 
-  var stamp = document.createElement('div');
-  stamp.className = 'stamp';
-  stamp.textContent = 'updated ' + payload.updated;
-  body.appendChild(stamp);
-});
+  var foot = document.createElement('div');
+  foot.className = 'foot';
+  foot.textContent = payload.updated;
+  body.appendChild(foot);
 
-// A listener that repaints the card when it is clicked.
-card.addEventListener('click', function () {
-  card.classList.toggle('clicked');
+  var badge = document.querySelector('.card .badge');
+  badge.textContent = payload.progress + '%';
 });
-card.dispatchEvent('click');
-
-// A timer: the kind of refresh loop an extension runs.
-var ticks = 0;
-var handle = setInterval(function () {
-  ticks += 1;
-  if (ticks >= 3) { clearInterval(handle); }
-}, 50);
 "#;
 
 fn main() {
     let document = Document::from_markup(MARKUP).expect("markup");
     let fetch = Box::new(|_method: &str, url: &str, _body: &str| -> Result<String, String> {
         if url == "/api/extension/demo/get_status" {
-            Ok(r#"{"state":"AL DIA","message":"2 carpetas","updated":"hace 1 min","folders":[{"name":"ia-local","state":"up to date"},{"name":"backup","state":"up to date"}]}"#.to_string())
+            Ok(r#"{"state":"AL DIA","message":"2 carpetas · 3 dispositivos","progress":100,"updated":"actualizado hace 1 min","folders":[{"name":"ia-local","state":"up to date"},{"name":"backup","state":"up to date"}]}"#.to_string())
         } else {
             Ok("{}".to_string())
         }
     });
 
     let document = script::run(SCRIPT, document, fetch).expect("script");
-    let png = corion::render_document(&document, 420, 220).expect("render");
+    let png = corion::render_document(&document, 420, 280).expect("render");
     std::fs::write("card.png", png).expect("write");
-    std::fs::write("card.html", document.to_markup()).expect("html");
 
-    // Layout dump: the numbers behind the picture.
     let parsed = corion::dom::parse(&document.to_markup()).expect("parse");
     let mut engine = corion::text::TextEngine::new();
-    let laid_out = corion::layout::layout(&parsed, 420.0, 220.0, &mut engine).expect("layout");
-    for node in laid_out.boxes() {
-        let label = node.text.as_ref().map(|(text, _)| format!("{text:?}")).unwrap_or_else(|| "<box>".to_string());
-        println!("x={:6.1} y={:6.1} w={:6.1} h={:6.1} fs={:4.1} display={:?} {}", node.x, node.y, node.width, node.height, node.style.font_size, node.style.display, label);
+    let laid_out = corion::layout::layout(&parsed, 420.0, 280.0, &mut engine).expect("layout");
+    for node in laid_out.boxes().iter().take(14) {
+        let label = node.text.as_ref().map(|text_box| format!("{:?}", text_box.text)).unwrap_or_else(|| format!("<{:?}>", node.style.display));
+        println!("x={:6.1} y={:6.1} w={:6.1} h={:5.1} fs={:4.1} {}", node.x, node.y, node.width, node.height, node.style.font_size, label);
     }
-    println!("unsupported: {:?}", laid_out.unsupported);
-    println!("card.png and card.html written");
+    println!("card.png from a {} byte document", document.to_markup().len());
 }

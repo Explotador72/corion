@@ -28,14 +28,38 @@ pub fn paint(
             pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
 
-        if let Some((text, text_style)) = &node.text {
+        if style.border > 0.0 && node.width > 0.0 && node.height > 0.0 {
+            let mut paint = Paint::default();
+            paint.set_color(style.border_color);
+            paint.anti_alias = true;
+            let inset = style.border / 2.0;
+            let path = rounded_rect(
+                node.x + inset,
+                node.y + inset,
+                (node.width - style.border).max(1.0),
+                (node.height - style.border).max(1.0),
+                (style.radius - inset).max(0.0),
+            );
+            pixmap.stroke_path(
+                &path,
+                &paint,
+                &tiny_skia::Stroke {
+                    width: style.border,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
+        }
+
+        if let Some(text_box) = &node.text {
             engine.draw(
                 &mut pixmap,
-                text,
-                text_style,
-                node.x + style.padding[3],
-                node.y + style.padding[0],
-                (node.width - style.padding[1] - style.padding[3]).max(1.0),
+                &text_box.text,
+                &text_box.style,
+                node.x + style.border + style.padding[3],
+                node.y + style.border + style.padding[0],
+                (node.width - style.padding[1] - style.padding[3] - style.border * 2.0).max(1.0),
             );
         }
     }

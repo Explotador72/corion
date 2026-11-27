@@ -1,9 +1,9 @@
 //! Style sheets: `<style>` blocks and the rules inside them.
 //!
-//! The selector subset matches the DOM subset: tag, `.class`, `#id` and
-//! space-separated descendants. Specificity is counted the way a reader expects
-//! (id beats class beats tag), inline always wins, and unsupported selectors are
-//! reported instead of silently ignored.
+//! The selector subset: tag, `.class`, `#id`, compounds (`div.card.loaded`),
+//! space-separated descendants and `:first-child` / `:last-child`. Specificity is
+//! counted the way a reader expects (id beats class beats tag), inline always
+//! wins, and anything else is reported instead of silently ignored.
 
 use std::collections::HashSet;
 
@@ -17,6 +17,9 @@ pub struct NodeFacts {
     pub tag: String,
     pub class: String,
     pub id: Option<String>,
+    /// Position among its element siblings, for `:first-child` and friends.
+    pub index: usize,
+    pub siblings: usize,
 }
 
 impl NodeFacts {
@@ -25,17 +28,74 @@ impl NodeFacts {
             tag: node.tag.to_ascii_lowercase(),
             class: node.attr("class").unwrap_or("").to_string(),
             id: node.attr("id").map(|value| value.to_string()),
+            index: 0,
+            siblings: 1,
         }
     }
 
+    /// Match `tag.a.b#id:pseudo`: every piece present must agree.
     fn matches(&self, part: &str) -> bool {
-        if let Some(class) = part.strip_prefix('.') {
-            return self.class.split_whitespace().any(|c| c == class);
+        let (body, pseudo) = match part.find(':') {
+            Some(position) => (&part[..position], Some(&part[position + 1..])),
+            None => (part, None),
+        };
+
+        if let Some(pseudo) = pseudo {
+            let ok = match pseudo {
+                "first-child" => self.index == 0,
+                "last-child" => self.index + 1 == self.siblings,
+                "hover" => false,
+                _ => false,
+            };
+            if !ok {
+                return false;
+            }
         }
-        if let Some(name) = part.strip_prefix('#') {
-            return self.id.as_deref() == Some(name);
+
+        if body.is_empty() {
+            return true;
         }
-        self.tag == part.to_ascii_lowercase()
+
+        let mut rest = body;
+        // A leading piece without a marker is the tag.
+        if let Some(position) = rest.find(['.', '#']) {
+            let tag = &rest[..position];
+            if !tag.is_empty() && self.tag != tag.to_ascii_lowercase() {
+                return false;
+            }
+            rest = &rest[position..];
+        } else {
+            return self.tag == body.to_ascii_lowercase();
+        }
+
+        // Then `.class` and `#id` tokens.
+        let mut token = String::new();
+        let mut flush = |token: &mut String| -> bool {
+            if token.is_empty() {
+                return true;
+            }
+            let ok = if let Some(name) = token.strip_prefix('.') {
+                self.class.split_whitespace().any(|c| c == name)
+            } else if let Some(name) = token.strip_prefix('#') {
+                self.id.as_deref() == Some(name)
+            } else {
+                false
+            };
+            token.clear();
+            ok
+        };
+
+        for character in rest.chars() {
+            if character == '.' || character == '#' {
+                if !flush(&mut token) {
+                    return false;
+                }
+                token.push(character);
+            } else {
+                token.push(character);
+            }
+        }
+        flush(&mut token)
     }
 }
 
@@ -51,13 +111,9 @@ impl Rule {
         self.parts
             .iter()
             .map(|part| {
-                if part.starts_with('#') {
-                    3
-                } else if part.starts_with('.') {
-                    2
-                } else {
-                    1
-                }
+                part.matches('#').count() * 3
+                    + part.matches('.').count() * 2
+                    + usize::from(!part.starts_with(['.', '#']))
             })
             .sum()
     }
@@ -70,6 +126,8 @@ pub struct Stylesheet {
     /// say what it ignored.
     pub unsupported: Vec<String>,
 }
+
+const SUPPORTED_PSEUDOS: [&str; 3] = ["first-child", "last-child", "hover"];
 
 impl Stylesheet {
     /// Collect every `<style>` element's text from a parsed document.
@@ -97,14 +155,24 @@ impl Stylesheet {
                 if selector.is_empty() {
                     continue;
                 }
-                let parts: Vec<String> = selector.split_whitespace().map(|p| p.to_string()).collect();
-                if parts
-                    .iter()
-                    .any(|part| part.contains(':') || part.contains('>') || part.contains('['))
-                {
+                if selector.contains('>') || selector.contains('[') || selector.contains('+') {
                     sheet.unsupported.push(selector.to_string());
                     continue;
                 }
+                let mut unsupported_pseudo = false;
+                if let Some(position) = selector.find(':') {
+                    let name = &selector[position + 1..];
+                    let name = name.split_whitespace().next().unwrap_or(name);
+                    if !SUPPORTED_PSEUDOS.contains(&name) {
+                        unsupported_pseudo = true;
+                    }
+                }
+                if unsupported_pseudo {
+                    sheet.unsupported.push(selector.to_string());
+                    continue;
+                }
+
+                let parts: Vec<String> = selector.split_whitespace().map(|p| p.to_string()).collect();
                 let (rule_style, unknown) = style::parse(declarations);
                 for name in unknown {
                     sheet.unsupported.push(format!("{selector}: {name}"));
@@ -121,12 +189,11 @@ impl Stylesheet {
     }
 
     /// The style a node gets from the sheet, ancestors included for descendants.
-    pub fn style_for(&self, ancestors: &[NodeFacts], node: &Node) -> Style {
-        let facts = NodeFacts::from_node(node);
+    pub fn style_for(&self, ancestors: &[NodeFacts], facts: &NodeFacts) -> Style {
         let mut matched: Vec<&Rule> = self
             .rules
             .iter()
-            .filter(|rule| matches_rule(rule, ancestors, &facts))
+            .filter(|rule| matches_rule(rule, ancestors, facts))
             .collect();
         matched.sort_by_key(|rule| (rule.specificity(), rule.order));
 
@@ -146,9 +213,6 @@ fn matches_rule(rule: &Rule, ancestors: &[NodeFacts], facts: &NodeFacts) -> bool
         return false;
     }
     let mut remaining = rule.parts.len() - 1;
-    if remaining == 0 {
-        return true;
-    }
     for ancestor in ancestors.iter().rev() {
         if remaining == 0 {
             break;
@@ -191,11 +255,12 @@ mod tests {
         let sheet = Stylesheet::parse(
             ".card { background-color: #101020; }
              .card[data-x] { color: red; }
-             div > span { color: blue; }",
+             div > span { color: blue; }
+             .card:nth-child(2) { color: green; }",
         );
         assert_eq!(sheet.rules.len(), 1);
         assert_eq!(sheet.rules[0].parts, vec![".card".to_string()]);
-        assert_eq!(sheet.unsupported.len(), 2);
+        assert_eq!(sheet.unsupported.len(), 3);
     }
 
     #[test]
@@ -205,7 +270,7 @@ mod tests {
         let card = &document.children[0];
         let span = &card.children[0];
         let ancestors = [NodeFacts::from_node(card)];
-        let style = sheet.style_for(&ancestors, span);
+        let style = sheet.style_for(&ancestors, &NodeFacts::from_node(span));
         assert!(style.has_color);
         assert_eq!(style.color, tiny_skia::Color::from_rgba8(255, 0, 0, 255));
     }
@@ -215,7 +280,32 @@ mod tests {
         let document = parse(r#"<span class="v">1</span>"#).unwrap();
         let sheet = Stylesheet::parse(".card .v { color: #ff0000; }");
         let span = &document.children[0];
-        let style = sheet.style_for(&[], span);
+        let style = sheet.style_for(&[], &NodeFacts::from_node(span));
         assert!(!style.has_color);
+    }
+
+    #[test]
+    fn compounds_need_every_piece() {
+        let document = parse(r#"<div class="card clicked" id="main"></div>"#).unwrap();
+        let sheet = Stylesheet::parse(
+            "div.card { color: #ff0000; }
+             .card.loaded { color: #00ff00; }
+             #main.card { background-color: #0000ff; }",
+        );
+        let card = &document.children[0];
+        let style = sheet.style_for(&[], &NodeFacts::from_node(card));
+        assert_eq!(style.color, tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+        assert_eq!(style.background, tiny_skia::Color::from_rgba8(0, 0, 255, 255));
+    }
+
+    #[test]
+    fn first_child_only_matches_the_first() {
+        let sheet = Stylesheet::parse("li:first-child { color: #ff0000; }");
+        let mut facts = NodeFacts::from_node(&parse("<li></li>").unwrap().children[0].clone());
+        facts.siblings = 3;
+        facts.index = 0;
+        assert!(sheet.style_for(&[], &facts).has_color);
+        facts.index = 1;
+        assert!(!sheet.style_for(&[], &facts).has_color);
     }
 }

@@ -19,9 +19,18 @@ pub struct Layout {
     pub tree: TaffyTree<()>,
     pub root: NodeId,
     pub styles: HashMap<NodeId, Style>,
-    pub texts: HashMap<NodeId, (String, TextStyle)>,
+    pub texts: HashMap<NodeId, TextBox>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
+}
+
+/// A leaf that paints text, with the box it has to fit into.
+#[derive(Debug, Clone)]
+pub struct TextBox {
+    pub text: String,
+    pub style: TextStyle,
+    pub padding: [f32; 4],
+    pub border: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -31,7 +40,7 @@ pub struct Box {
     pub width: f32,
     pub height: f32,
     pub style: Style,
-    pub text: Option<(String, TextStyle)>,
+    pub text: Option<TextBox>,
 }
 
 impl Layout {
@@ -73,7 +82,7 @@ pub fn layout(
 
     let mut tree: TaffyTree<()> = TaffyTree::new();
     let mut styles: HashMap<NodeId, Style> = HashMap::new();
-    let mut texts: HashMap<NodeId, (String, TextStyle)> = HashMap::new();
+    let mut texts: HashMap<NodeId, TextBox> = HashMap::new();
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
     let root_style = Style::default();
@@ -96,7 +105,7 @@ pub fn layout(
         },
         |layout_input, node, _context, _style| {
             let known = layout_input.known_dimensions;
-            let Some((text, text_style)) = texts.get(&node) else {
+            let Some(text_box) = texts.get(&node) else {
                 return LayoutOutput {
                     size: Size {
                         width: known.width.unwrap_or(0.0),
@@ -109,11 +118,17 @@ pub fn layout(
                 AvailableSpace::Definite(value) => value,
                 _ => known.width.unwrap_or(10_000.0),
             };
-            let (text_width, text_height) = measure_engine.measure(text, text_style, available_width);
+            let (text_width, text_height) =
+                measure_engine.measure(&text_box.text, &text_box.style, available_width);
+            // The measure reports the border box: taffy uses it as the item's outer
+            // size in the flex sizing pass, and adding the inset again here would
+            // double-count it.
+            let inset_width = text_box.padding[1] + text_box.padding[3] + text_box.border * 2.0;
+            let inset_height = text_box.padding[0] + text_box.padding[2] + text_box.border * 2.0;
             LayoutOutput {
                 size: Size {
-                    width: known.width.unwrap_or(text_width),
-                    height: known.height.unwrap_or(text_height),
+                    width: known.width.unwrap_or(text_width + inset_width),
+                    height: known.height.unwrap_or(text_height + inset_height),
                 },
                 ..LayoutOutput::HIDDEN
             }
@@ -133,17 +148,19 @@ pub fn layout(
 fn build_children(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
-    texts: &mut HashMap<NodeId, (String, TextStyle)>,
+    texts: &mut HashMap<NodeId, TextBox>,
     node: &Node,
     sheet: &Stylesheet,
     ancestors: &mut Vec<stylesheet::NodeFacts>,
     parent_style: &Style,
 ) -> Result<NodeId, String> {
+    let visible: Vec<&Node> = node
+        .children
+        .iter()
+        .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
+        .collect();
     let mut children = Vec::new();
-    for child in &node.children {
-        if stylesheet::is_layout_invisible(&child.tag) {
-            continue;
-        }
+    for (index, child) in visible.iter().enumerate() {
         children.push(build_node(
             tree,
             styles,
@@ -152,6 +169,8 @@ fn build_children(
             sheet,
             ancestors,
             parent_style,
+            index,
+            visible.len(),
         )?);
     }
     tree.new_with_children(
@@ -171,25 +190,31 @@ fn build_children(
 fn build_node(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
-    texts: &mut HashMap<NodeId, (String, TextStyle)>,
+    texts: &mut HashMap<NodeId, TextBox>,
     node: &Node,
     sheet: &Stylesheet,
     ancestors: &mut Vec<stylesheet::NodeFacts>,
     parent_style: &Style,
+    index: usize,
+    siblings: usize,
 ) -> Result<NodeId, String> {
     // Inherited text properties, then the sheet, then the inline attribute.
-    let mut effective = sheet.style_for(ancestors, node);
+    let mut facts = stylesheet::NodeFacts::from_node(node);
+    facts.index = index;
+    facts.siblings = siblings;
+    let mut effective = sheet.style_for(ancestors, &facts);
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
     effective.inherit_text_from(parent_style);
 
-    let facts = stylesheet::NodeFacts::from_node(node);
     ancestors.push(facts);
+    let visible: Vec<&Node> = node
+        .children
+        .iter()
+        .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
+        .collect();
     let mut children = Vec::new();
-    for child in &node.children {
-        if stylesheet::is_layout_invisible(&child.tag) {
-            continue;
-        }
+    for (child_index, child) in visible.iter().enumerate() {
         children.push(build_node(
             tree,
             styles,
@@ -198,6 +223,8 @@ fn build_node(
             sheet,
             ancestors,
             &effective,
+            child_index,
+            visible.len(),
         )?);
     }
     ancestors.pop();
@@ -213,7 +240,15 @@ fn build_node(
 
     // Text on a leaf element only: a container's stray text has no box to live in.
     if children.is_empty() && !node.text.trim().is_empty() {
-        texts.insert(id, (node.text.trim().to_string(), effective.text_style()));
+        texts.insert(
+            id,
+            TextBox {
+                text: node.text.trim().to_string(),
+                style: effective.text_style(),
+                padding: effective.padding,
+                border: effective.border,
+            },
+        );
     }
 
     Ok(id)
@@ -265,7 +300,35 @@ fn to_taffy(style: &Style) -> taffy::Style {
         },
         padding: pixels(style.padding),
         margin: margins(style.margin),
+        border: Rect {
+            top: LengthPercentage::length(style.border),
+            right: LengthPercentage::length(style.border),
+            bottom: LengthPercentage::length(style.border),
+            left: LengthPercentage::length(style.border),
+        },
+        min_size: Size {
+            width: dimension_auto(style.min_width),
+            height: LengthPercentageAuto::auto(),
+        },
+        max_size: Size {
+            width: dimension_auto(style.max_width),
+            height: LengthPercentageAuto::auto(),
+        },
+        flex_wrap: if style.wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+        box_sizing: if style.content_box {
+            taffy::BoxSizing::ContentBox
+        } else {
+            taffy::BoxSizing::BorderBox
+        },
         ..Default::default()
+    }
+}
+
+fn dimension_auto(length: Length) -> LengthPercentageAuto {
+    match length {
+        Length::Auto => LengthPercentageAuto::auto(),
+        Length::Px(value) => LengthPercentageAuto::length(value),
+        Length::Percent(value) => LengthPercentageAuto::percent(value / 100.0),
     }
 }
 

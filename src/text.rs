@@ -17,6 +17,9 @@ pub struct TextStyle {
     pub font_size: f32,
     pub line_height: f32,
     pub color: Color,
+    pub weight: u16,
+    pub align: crate::style::TextAlign,
+    pub opacity: f32,
 }
 
 impl Default for TextStyle {
@@ -25,6 +28,9 @@ impl Default for TextStyle {
             font_size: 13.0,
             line_height: 16.0,
             color: Color::from_rgba8(232, 232, 244, 255),
+            weight: 400,
+            align: crate::style::TextAlign::Left,
+            opacity: 1.0,
         }
     }
 }
@@ -70,35 +76,48 @@ impl TextEngine {
         let mut buffer = self.buffer(text, style, max_width);
         buffer.shape_until_scroll(&mut self.font_system, false);
         let color = style.color.to_color_u8();
-        let source = (
-            color.red() as f32 / 255.0,
-            color.green() as f32 / 255.0,
-            color.blue() as f32 / 255.0,
-        );
+        let alpha = (255.0 * style.opacity.clamp(0.0, 1.0)) as u8;
+        let glyph_color = cosmic_text::Color::rgba(color.red(), color.green(), color.blue(), alpha);
 
+        // `with_pixels` already applies the glyph placement and the colour, which is
+        // exactly the part that hand-rolled blitting got wrong.
         for run in buffer.layout_runs() {
+            // text-align shifts each line inside the content box.
+            let shift = match style.align {
+                crate::style::TextAlign::Center => ((max_width - run.line_w) / 2.0).max(0.0),
+                crate::style::TextAlign::Right => (max_width - run.line_w).max(0.0),
+                crate::style::TextAlign::Left => 0.0,
+            };
             for glyph in run.glyphs {
-                // line_top is the line box's y inside the buffer; line_y is the
-                // baseline inside that box. Using line_y here stacked every line of
-                // a paragraph on top of the first one.
-                let physical = glyph.physical((x, y + run.line_top), 1.0);
-                let Some(image) = self
-                    .swash_cache
-                    .get_image_uncached(&mut self.font_system, physical.cache_key)
-                else {
-                    continue;
-                };
-                blit(
-                    pixmap,
-                    &image.data,
-                    image.placement.left,
-                    image.placement.top,
-                    image.placement.width,
-                    image.placement.height,
-                    physical.x,
-                    physical.y,
-                    source,
+                let physical = glyph.physical((x + shift, y + run.line_y), 1.0);
+                let mut pixels: Vec<(i32, i32, cosmic_text::Color)> = Vec::new();
+                self.swash_cache.with_pixels(
+                    &mut self.font_system,
+                    physical.cache_key,
+                    glyph_color,
+                    |gx, gy, pixel| pixels.push((gx, gy, pixel)),
                 );
+                for (gx, gy, pixel) in pixels {
+                    let px = physical.x + gx;
+                    let py = physical.y + gy;
+                    if px < 0 || py < 0 || px >= pixmap.width() as i32 || py >= pixmap.height() as i32 {
+                        continue;
+                    }
+                    let coverage = pixel.a() as f32 / 255.0;
+                    if coverage <= 0.0 {
+                        continue;
+                    }
+                    let index = (py as u32 * pixmap.width() + px as u32) as usize;
+                    let destination = pixmap.pixels()[index].demultiply();
+                    let blend = |src: u8, dst: u8| {
+                        ((src as f32 * coverage + dst as f32 * (1.0 - coverage)).clamp(0.0, 255.0)) as u8
+                    };
+                    let r = blend(pixel.r(), destination.red());
+                    let g = blend(pixel.g(), destination.green());
+                    let b = blend(pixel.b(), destination.blue());
+                    pixmap.pixels_mut()[index] =
+                        PremultipliedColorU8::from_rgba(r, g, b, 255).unwrap_or(PremultipliedColorU8::TRANSPARENT);
+                }
             }
         }
     }
@@ -107,7 +126,8 @@ impl TextEngine {
         let metrics = Metrics::new(style.font_size, style.line_height);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(Some(max_width.max(1.0)), None);
-        buffer.set_text(text, &Attrs::new(), Shaping::Advanced, None);
+        let attrs = Attrs::new().weight(cosmic_text::Weight(style.weight));
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer
     }
 }

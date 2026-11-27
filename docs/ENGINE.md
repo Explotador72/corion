@@ -37,7 +37,7 @@ Measured inventory of what the 21 installed extensions actually use (2026-11-27,
 ## What runs today
 
 ```bash
-cargo test                                   # 37 tests: 13 lib, 14 render, 10 script
+cargo test                                   # 43 tests: 16 lib, 17 render, 10 script
 cargo run --example card                     # a script builds a card, then it is painted
 cargo run --example boxes                    # the layout dump used to debug text placement
 cargo run -- render --out demo.png --size 640x360

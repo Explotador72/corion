@@ -219,24 +219,36 @@ fn text_properties_inherit_from_the_parent() {
         }
     }
     assert!(reddish > 20, "inherited colour did not paint: {reddish} red pixels");
-    assert!(ink_in_lowest_row(&png, 160, 80) > 26, "inherited font size should be tall");
+    // A 24px font paints a taller ink band than the 13px default.
+    assert!(
+        ink_band_height(&png, 160, 80) >= 13,
+        "inherited font size should paint a taller band"
+    );
 }
 
-/// The lowest ink row, which proxy-backs the line height.
-fn ink_in_lowest_row(png: &[u8], width: u32, height: u32) -> u32 {
+/// Height of the tallest contiguous band of ink rows.
+fn ink_band_height(png: &[u8], width: u32, height: u32) -> u32 {
     let pixmap = tiny_skia::Pixmap::decode_png(png).expect("png");
     let data = pixmap.data();
-    let mut lowest = 0;
+    let mut best = 0;
+    let mut current = 0;
     for y in 0..height {
+        let mut any = false;
         for x in 0..width {
             let index = ((y * width + x) * 4) as usize;
             if data[index] > 40 || data[index + 1] > 40 || data[index + 2] > 40 {
-                lowest = lowest.max(y);
+                any = true;
                 break;
             }
         }
+        if any {
+            current += 1;
+            best = best.max(current);
+        } else {
+            current = 0;
+        }
     }
-    lowest
+    best
 }
 
 #[test]
@@ -327,4 +339,62 @@ fn two_stacked_lines_do_not_paint_over_each_other() {
         );
     }
     assert!(bands.len() >= 2, "expected two separate lines, got {:?}", bands);
+}
+#[test]
+fn a_border_is_painted_on_the_edge() {
+    let png = render(
+        r#"<div style="width:60px; height:40px; background:#101020; border: 2px solid #ff0000;"></div>"#,
+        80,
+        60,
+    );
+    assert_eq!(pixel(&png, 80, 0, 0), (255, 0, 0, 255));
+    assert_eq!(pixel(&png, 80, 30, 20), (16, 16, 32, 255));
+}
+
+#[test]
+fn a_padded_pill_keeps_its_text_on_one_line() {
+    let png = render(
+        r#"<div style="display:flex; width:366px; height:40px; background:#000000;">
+             <span style="padding:2px 8px; font-size:10px; color:#26d97f;">100%</span>
+           </div>"#,
+        400,
+        60,
+    );
+    // Four characters stacked would give a band of ~40 rows; one line is ~10.
+    assert!(ink_band_height(&png, 400, 60) <= 16, "the pill wrapped");
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("png");
+    let data = pixmap.data();
+    let mut rightmost = 0;
+    for y in 0..60u32 {
+        for x in 0..400u32 {
+            let index = ((y * 400 + x) * 4) as usize;
+            if data[index] > 30 || data[index + 1] > 30 || data[index + 2] > 30 {
+                rightmost = rightmost.max(x);
+            }
+        }
+    }
+    assert!(rightmost >= 30, "the pill is too narrow: rightmost ink at {rightmost}");
+}
+
+#[test]
+fn text_align_right_moves_the_ink_to_the_right_edge() {
+    let png = render(
+        r#"<div style="width:200px; background:#000000; text-align:right;">
+             <span style="font-size:14px; color:#ffffff;">end</span>
+           </div>"#,
+        220,
+        40,
+    );
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("png");
+    let data = pixmap.data();
+    let mut leftmost = 9999;
+    for y in 0..40u32 {
+        for x in 0..220u32 {
+            let index = ((y * 220 + x) * 4) as usize;
+            if data[index] > 30 || data[index + 1] > 30 || data[index + 2] > 30 {
+                leftmost = leftmost.min(x);
+            }
+        }
+    }
+    assert!(leftmost > 120, "right-aligned text started at {leftmost}");
 }
