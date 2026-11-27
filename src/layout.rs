@@ -283,7 +283,8 @@ fn build_node(
         effective.table_columns = widest.max(1);
     }
 
-    ancestors.push(facts);
+    let facts_for_children = facts.clone();
+    ancestors.push(facts_for_children);
     // A table's grid takes the cells directly: rows are hoisted away, because a
     // grid cell has to be a child of the grid.
     let visible: Vec<&Node> = if effective.display == Display::Table {
@@ -332,6 +333,16 @@ fn build_node(
                 }
             }
             image_src = Some(src.to_string());
+        }
+    }
+
+    // Pseudo boxes: a `::before` goes first, a `::after` last.
+    for pseudo in sheet.pseudos_for(ancestors, &facts.clone()) {
+        let box_id = build_pseudo(tree, styles, texts, &pseudo.style, &pseudo.content);
+        if pseudo.after {
+            children.push(box_id);
+        } else {
+            children.insert(0, box_id);
         }
     }
 
@@ -404,10 +415,12 @@ fn to_taffy(style: &Style) -> taffy::Style {
         // details, but the column alignment is what a card needs.
         Display::Table => {
             if columns.is_empty() {
+                // Content-sized columns, like a browser table: equal fr columns
+                // aligned but wasted the width a name column needs.
                 for _ in 0..style.table_columns.max(1) {
                     columns.push(GridTemplateComponent::Single(MinMax {
                         min: MinTrackSizingFunction::auto(),
-                        max: MaxTrackSizingFunction::fr(1.0),
+                        max: MaxTrackSizingFunction::max_content(),
                     }));
                 }
             }
@@ -564,4 +577,31 @@ fn collect_cells<'a>(row: &'a Node, out: &mut Vec<&'a Node>) {
         return;
     }
     out.push(row);
+}
+
+
+/// A generated box: no DOM node, only a style and optional text.
+fn build_pseudo(
+    tree: &mut TaffyTree<()>,
+    styles: &mut HashMap<NodeId, Style>,
+    texts: &mut HashMap<NodeId, TextBox>,
+    style: &Style,
+    content: &str,
+) -> NodeId {
+    let id = tree
+        .new_leaf(to_taffy(style))
+        .expect("pseudo leaf");
+    styles.insert(id, style.clone());
+    if !content.is_empty() {
+        texts.insert(
+            id,
+            TextBox {
+                text: content.to_string(),
+                style: style.text_style(),
+                padding: style.padding,
+                border: style.border,
+            },
+        );
+    }
+    id
 }

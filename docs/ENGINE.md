@@ -112,7 +112,7 @@ elements, units) before anything else, then iframe and canvas.
 ## Parity against Chromium (measured 2026-11-27, last run)
 
 shot.mjs renders the engine's DOM in headless Chromium at the same size; compare diffs both PNGs.
-Mean difference over the 16 cards that render: **5.5%**.
+Mean difference over the 16 cards that render: **5.5%** (tables now size columns by content; ::before/::after are generated as boxes; neither moved the number further at this size).
 
 | Card | Diff | State |
 |---|---|---|

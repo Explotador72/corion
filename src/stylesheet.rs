@@ -143,9 +143,20 @@ impl Rule {
     }
 }
 
+/// A `::before` / `::after` rule: a box that exists only because CSS says so.
+#[derive(Debug, Clone)]
+pub struct PseudoRule {
+    pub parts: Vec<String>,
+    pub style: Style,
+    pub content: String,
+    pub after: bool,
+    pub order: usize,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
     pub rules: Vec<Rule>,
+    pub pseudos: Vec<PseudoRule>,
     /// Selectors and declarations that cannot be applied, kept so the caller can
     /// say what it ignored.
     pub unsupported: Vec<String>,
@@ -183,6 +194,29 @@ impl Stylesheet {
                     sheet.unsupported.push(selector.to_string());
                     continue;
                 }
+                // `::before` / `::after` carry a `content` value and become boxes.
+                if let Some(marker) = selector.find("::") {
+                    let pseudo = selector[marker + 2..].trim().to_string();
+                    let after = pseudo.starts_with("after");
+                    if pseudo.starts_with("before") || after {
+                        let parts: Vec<String> = selector[..marker]
+                            .split_whitespace()
+                            .map(|part| part.to_string())
+                            .collect();
+                        let content = content_of(declarations).unwrap_or_default();
+                        let (mut rule_style, _unknown) = style::parse(declarations);
+                        rule_style.display = style::Display::Inline;
+                        sheet.pseudos.push(PseudoRule {
+                            parts,
+                            style: rule_style,
+                            content,
+                            after,
+                            order: sheet.pseudos.len(),
+                        });
+                        continue;
+                    }
+                }
+
                 let mut unsupported_pseudo = false;
                 if let Some(position) = selector.find(':') {
                     let name = &selector[position + 1..];
@@ -212,6 +246,27 @@ impl Stylesheet {
         sheet
     }
 
+    /// Pseudo boxes a node generates, in order.
+    pub fn pseudos_for(&self, ancestors: &[NodeFacts], facts: &NodeFacts) -> Vec<PseudoRule> {
+        let mut matched: Vec<PseudoRule> = self
+            .pseudos
+            .iter()
+            .filter(|rule| {
+                let mut rule_as = Rule {
+                    parts: rule.parts.clone(),
+                    style: rule.style.clone(),
+                    order: rule.order,
+                };
+                rule_as.parts = rule.parts.clone();
+                let _ = &mut rule_as;
+                matches_rule_parts(&rule.parts, ancestors, facts)
+            })
+            .cloned()
+            .collect();
+        matched.sort_by_key(|rule| rule.order);
+        matched
+    }
+
     /// The style a node gets from the sheet, ancestors included for descendants.
     pub fn style_for(&self, ancestors: &[NodeFacts], facts: &NodeFacts) -> Style {
         let mut matched: Vec<&Rule> = self
@@ -230,22 +285,42 @@ impl Stylesheet {
 }
 
 fn matches_rule(rule: &Rule, ancestors: &[NodeFacts], facts: &NodeFacts) -> bool {
-    let Some(last) = rule.parts.last() else {
+    matches_rule_parts(&rule.parts, ancestors, facts)
+}
+
+fn matches_rule_parts(parts: &[String], ancestors: &[NodeFacts], facts: &NodeFacts) -> bool {
+    let Some(last) = parts.last() else {
         return false;
     };
     if !facts.matches(last) {
         return false;
     }
-    let mut remaining = rule.parts.len() - 1;
+    let mut remaining = parts.len() - 1;
     for ancestor in ancestors.iter().rev() {
         if remaining == 0 {
             break;
         }
-        if ancestor.matches(&rule.parts[remaining - 1]) {
+        if ancestor.matches(&parts[remaining - 1]) {
             remaining -= 1;
         }
     }
     remaining == 0
+}
+
+/// `content: "★"` or `content: ''`: the text a pseudo box carries.
+fn content_of(declarations: &str) -> Option<String> {
+    for declaration in declarations.split(';') {
+        let (name, value) = declaration.split_once(':')?;
+        if name.trim().eq_ignore_ascii_case("content") {
+            let value = value.trim();
+            let value = value.trim_matches('"').trim_matches('\'');
+            if value.eq_ignore_ascii_case("none") || value.is_empty() {
+                return Some(String::new());
+            }
+            return Some(value.to_string());
+        }
+    }
+    None
 }
 
 fn collect_styles(node: &Node, css: &mut String) {
