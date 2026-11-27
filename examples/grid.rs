@@ -58,7 +58,7 @@ fn main() {
         let x = gap + column as u32 * (cell_width * 2 + gap);
         let y = gap + row as u32 * (label + cell_height + gap);
 
-        engine.draw(&mut canvas, name, &style, x as f32, y as f32, (cell_width * 2) as f32);
+        engine.draw(&mut canvas, name, &style, x as f32, y as f32, (cell_width * 2) as f32, None);
 
         for (dir, target_x) in [(left_dir.clone(), x), (right_dir.clone(), x + cell_width)] {
             let path = format!("{dir}/{name}.png");

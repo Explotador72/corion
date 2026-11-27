@@ -73,6 +73,7 @@ impl TextEngine {
         x: f32,
         y: f32,
         max_width: f32,
+        clip: Option<(f32, f32, f32, f32)>,
     ) {
         if text.is_empty() {
             return;
@@ -180,6 +181,7 @@ fn blit(
     base_x: i32,
     base_y: i32,
     source: (f32, f32, f32),
+    clip: Option<(f32, f32, f32, f32)>,
 ) {
     let frame_width = pixmap.width() as i32;
     let frame_height = pixmap.height() as i32;
@@ -194,6 +196,15 @@ fn blit(
             let x = base_x + left + column;
             if x < 0 || x >= frame_width {
                 continue;
+            }
+            if let Some((clip_x, clip_y, clip_width, clip_height)) = clip {
+                let inside = (x as f32) >= clip_x
+                    && (y as f32) >= clip_y
+                    && (x as f32) < clip_x + clip_width
+                    && (y as f32) < clip_y + clip_height;
+                if !inside {
+                    continue;
+                }
             }
             let index = (row as u32 * width + column as u32) as usize;
             let Some(alpha) = mask.get(index) else {

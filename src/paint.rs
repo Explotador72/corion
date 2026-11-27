@@ -145,6 +145,7 @@ pub fn paint(
                 node.x + style.border + style.padding[3],
                 node.y + style.border + style.padding[0],
                 max_width,
+                node.clip,
             );
         }
     }

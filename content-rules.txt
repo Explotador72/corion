@@ -1,0 +1,9 @@
+.parchment::before => content:"";position:absolute;inset:6px;border:1px dashed rgba(90,67,38,.35);
+  b
+.masthead::after => content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gr
+nav.main => display:flex;flex-wrap:wrap;gap:.35rem;justify-content:center
+blockquote::before => content:"\201C";position:absolute;left:.5rem;top:-.2rem;font-family:var(--font-t
+summary::before => content:"▸";display:inline-block;margin-right:.5rem;color:var(--brass);transitio
+.dialog__foot => padding:.8rem 1.2rem 1.2rem;display:flex;gap:.6rem;justify-content:flex-end
+.tools => justify-content:center

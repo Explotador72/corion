@@ -101,6 +101,10 @@ pub struct Style {
     pub has_font_family: bool,
     pub uppercase: bool,
     pub z_index: i32,
+    pub aspect_ratio: Option<f32>,
+    pub clip: bool,
+    /// A background gradient: (angle in degrees, stops).
+    pub background_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -162,6 +166,9 @@ impl Default for Style {
             has_font_family: false,
             uppercase: false,
             z_index: 0,
+            aspect_ratio: None,
+            clip: false,
+            background_gradient: None,
             grid_columns: Vec::new(),
             table_columns: 0,
             inline_row: false,
@@ -297,7 +304,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
             }
             "background-color" | "background" => {
-                if let Some(color) = color_of(value) {
+                if let Some(stops) = gradient_stops(value) {
+                    if let Some(first) = stops.first() {
+                        style.background = first.1;
+                    }
+                    style.background_gradient = Some(stops);
+                    style.has_background = true;
+                } else if let Some(color) = color_of(value) {
                     style.background = color;
                     style.has_background = true;
                 } else {
@@ -385,6 +398,18 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "bottom" => style.inset[2] = px(value),
             "left" => style.inset[3] = px(value),
             "z-index" => style.z_index = value.parse().unwrap_or(0),
+            "aspect-ratio" => {
+                if let Some((width, height)) = value.split_once('/') {
+                    let width: f32 = width.trim().parse().unwrap_or(1.0);
+                    let height: f32 = height.trim().parse().unwrap_or(1.0);
+                    style.aspect_ratio = Some(width / height.max(0.001));
+                } else if let Ok(ratio) = value.trim().parse::<f32>() {
+                    style.aspect_ratio = Some(ratio);
+                }
+            }
+            "overflow" | "overflow-x" | "overflow-y" => {
+                style.clip = value.contains("hidden") || value.contains("auto") || value.contains("scroll");
+            }
             "line-height" => {
                 style.line_height = if let Some(number) = value.parse::<f32>().ok() {
                     (style.font_size * number).round()
@@ -435,6 +460,15 @@ impl Style {
         }
         for (name, value) in &from.vars {
             self.vars.insert(name.clone(), value.clone());
+        }
+        if let Some(gradient) = &from.background_gradient {
+            self.background_gradient = Some(gradient.clone());
+        }
+        if from.aspect_ratio.is_some() {
+            self.aspect_ratio = from.aspect_ratio;
+        }
+        if from.clip {
+            self.clip = true;
         }
         if from.has_background {
             self.background = from.background;
@@ -660,6 +694,34 @@ fn resolve_vars(value: &str, vars: &std::collections::HashMap<String, String>) -
     result
 }
 
+
+/// `linear-gradient(<angle>, #a 0%, #b 100%)` as (offset, colour) stops.
+fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
+    let inner = value.trim();
+    let start = inner.find("linear-gradient(")? + "linear-gradient(".len();
+    let body = &inner[start..];
+    let end = body.rfind(')')?;
+    let body = &body[..end];
+    let mut stops = Vec::new();
+    for part in body.split(',') {
+        let part = part.trim();
+        if part.is_empty() || part.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+            continue;
+        }
+        let mut pieces = part.split_whitespace();
+        let Some(colour) = pieces.next().and_then(color_of) else { continue };
+        let offset = pieces
+            .next()
+            .map(|value| value.trim_end_matches('%').parse::<f32>().unwrap_or(0.0) / 100.0)
+            .unwrap_or(0.0);
+        stops.push((offset, colour));
+    }
+    if stops.is_empty() {
+        None
+    } else {
+        Some(stops)
+    }
+}
 fn align_of(value: &str, fallback: Align) -> Align {
     match value.trim() {
         "center" => Align::Center,

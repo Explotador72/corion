@@ -64,6 +64,8 @@ pub struct Box {
     pub control: Option<Control>,
     pub svg: Option<crate::dom::Node>,
     pub label: String,
+    /// Clip rect inherited from the nearest ancestor with overflow hidden.
+    pub clip: Option<(f32, f32, f32, f32)>,
     pub canvas: bool,
 }
 
@@ -76,26 +78,49 @@ impl Layout {
     }
 
     fn walk(&self, node: NodeId, dx: f32, dy: f32, out: &mut Vec<Box>) {
+        self.walk_clipped(node, dx, dy, None, out);
+    }
+
+    fn walk_clipped(
+        &self,
+        node: NodeId,
+        dx: f32,
+        dy: f32,
+        clip: Option<(f32, f32, f32, f32)>,
+        out: &mut Vec<Box>,
+    ) {
         let Ok(layout) = self.tree.layout(node) else {
             return;
         };
         let x = dx + layout.location.x;
         let y = dy + layout.location.y;
+        let style = self.styles.get(&node).cloned().unwrap_or_default();
         out.push(Box {
             x,
             y,
             width: layout.size.width,
             height: layout.size.height,
-            style: self.styles.get(&node).cloned().unwrap_or_default(),
+            style: style.clone(),
             text: self.texts.get(&node).cloned(),
             image: self.images.get(&node).cloned(),
             control: self.controls.get(&node).cloned(),
             svg: self.svgs.get(&node).cloned(),
             label: self.labels.get(&node).cloned().unwrap_or_default(),
+            clip,
             canvas: self.canvases.contains(&node),
         });
+        // A box that hides its overflow becomes the clip of everything inside it.
+        let clip = if style.clip {
+            let own = (x, y, layout.size.width, layout.size.height);
+            Some(match clip {
+                Some(outer) => intersect(outer, own),
+                None => own,
+            })
+        } else {
+            clip
+        };
         for child in self.tree.children(node).unwrap_or_default() {
-            self.walk(child, x, y, out);
+            self.walk_clipped(child, x, y, clip, out);
         }
     }
 }
@@ -462,11 +487,14 @@ fn build_node(
                 effective.height = Length::Px(height);
             }
         }
-        if effective.width == Length::Auto {
-            effective.width = Length::Px(300.0);
+        // A logo is not allowed to be squeezed by the row it sits in.
+        effective.flex_shrink = 0.0;
+        effective.has_flex = true;
+        if matches!(effective.width, Length::Auto | Length::Px(0.0)) {
+            effective.width = Length::Px(64.0);
         }
-        if effective.height == Length::Auto {
-            effective.height = Length::Px(150.0);
+        if matches!(effective.height, Length::Auto | Length::Px(0.0)) {
+            effective.height = Length::Px(64.0);
         }
         svg_src = Some(node.clone());
     }
@@ -587,6 +615,16 @@ fn build_node(
     Ok(Some(id))
 }
 
+
+/// Overlap of two rectangles; a zero-size result clips everything out.
+fn intersect(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+    let x = a.0.max(b.0);
+    let y = a.1.max(b.1);
+    let right = (a.0 + a.2).min(b.0 + b.2);
+    let bottom = (a.1 + a.3).min(b.1 + b.3);
+    (x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+}
+
 fn to_taffy(style: &Style) -> taffy::Style {
     let pixels = |values: [f32; 4]| Rect {
         top: LengthPercentage::length(values[0]),
@@ -679,6 +717,11 @@ fn to_taffy(style: &Style) -> taffy::Style {
             height: LengthPercentageAuto::auto(),
         },
         flex_wrap: if style.wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+        aspect_ratio: style.aspect_ratio,
+        overflow: taffy::Point {
+            x: if style.clip { taffy::Overflow::Hidden } else { taffy::Overflow::Visible },
+            y: if style.clip { taffy::Overflow::Hidden } else { taffy::Overflow::Visible },
+        },
         flex_grow: style.flex_grow,
         flex_shrink: style.flex_shrink,
         flex_basis: dimension_or_auto(style.flex_basis),

@@ -230,7 +230,7 @@ fn text(pixmap: &mut Pixmap, node: &Node, viewport: Viewport, engine: &mut TextE
         opacity,
         ..TextStyle::default()
     };
-    engine.draw(pixmap, &content, &style, dx, dy - size, 10_000.0);
+    engine.draw(pixmap, &content, &style, dx, dy - size, 10_000.0, None);
 }
 
 fn collect_gradients(root: &Node) -> HashMap<String, Gradient> {

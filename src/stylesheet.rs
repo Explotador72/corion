@@ -237,7 +237,7 @@ impl Stylesheet {
                             .map(|part| part.to_string())
                             .collect();
                         let content = content_of(declarations)
-                .map(|text| crate::dom::decode_entities(&text))
+                .map(|text| crate::dom::decode_entities(&decode_css_escapes(&text)))
                 .unwrap_or_default();
                         let (mut rule_style, _unknown) = style::parse(declarations);
                         rule_style.display = style::Display::Inline;
@@ -368,6 +368,38 @@ fn matches_rule_parts(parts: &[String], ancestors: &[NodeFacts], facts: &NodeFac
 }
 
 /// `content: "★"` or `content: ''`: the text a pseudo box carries.
+
+/// CSS escapes: `\201C` (hex), `\"`, `\\`. A stylesheet writes its quote marks that
+/// way, and painting them raw puts backslashes on the page.
+fn decode_css_escapes(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let chars: Vec<char> = value.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index] != '\\' {
+            out.push(chars[index]);
+            index += 1;
+            continue;
+        }
+        index += 1;
+        if index >= chars.len() {
+            break;
+        }
+        let mut hex = String::new();
+        while index < chars.len() && hex.len() < 6 && chars[index].is_ascii_hexdigit() {
+            hex.push(chars[index]);
+            index += 1;
+        }
+        if hex.is_empty() {
+            out.push(chars[index]);
+            index += 1;
+        } else if let Some(character) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+            out.push(character);
+        }
+    }
+    out
+}
+
 fn content_of(declarations: &str) -> Option<String> {
     for declaration in declarations.split(';') {
         let (name, value) = declaration.split_once(':')?;

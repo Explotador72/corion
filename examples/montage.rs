@@ -51,7 +51,7 @@ fn main() {
         // Label strip, then the row itself.
         let mut strip = Pixmap::new(width, label_height).expect("strip");
         strip.fill(Color::from_rgba8(20, 20, 34, 255));
-        engine.draw(&mut strip, label, &style, 8.0, 3.0, width as f32 - 16.0);
+        engine.draw(&mut strip, label, &style, 8.0, 3.0, width as f32 - 16.0, None);
         blit(&mut canvas, &strip, 0, y);
         y += label_height;
         blit(&mut canvas, pixmap, 0, y);

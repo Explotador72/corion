@@ -218,6 +218,7 @@ pub fn replay(
                     tx * transform.0 + transform.2,
                     ty * transform.1 + transform.3 - 14.0,
                     width,
+                    None,
                 );
             }
             Op::Translate(tx, ty) => {
