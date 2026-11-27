@@ -16,6 +16,11 @@ use crate::image::Resources;
 use crate::stylesheet::{self, Stylesheet};
 use crate::text::{TextEngine, TextStyle};
 
+thread_local! {
+    /// The viewport for vw/vh, set once per layout call.
+    static VIEWPORT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
 pub struct Layout {
     pub tree: TaffyTree<()>,
     pub root: NodeId,
@@ -102,6 +107,7 @@ pub fn layout_with(
     engine: &mut TextEngine,
     resources: &mut Resources,
 ) -> Result<Layout, String> {
+    VIEWPORT.with(|cell| cell.set((width, height)));
     let sheet = Stylesheet::from_document(node);
 
     let mut tree: TaffyTree<()> = TaffyTree::new();
@@ -541,11 +547,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
 }
 
 fn dimension_or_auto(length: Length) -> Dimension {
-    match length {
-        Length::Auto => Dimension::auto(),
-        Length::Px(value) => Dimension::length(value),
-        Length::Percent(value) => Dimension::percent(value / 100.0),
-    }
+    dimension_in(length, VIEWPORT.with(|cell| cell.get()))
 }
 
 fn inset(value: Option<f32>) -> LengthPercentageAuto {
@@ -570,18 +572,32 @@ fn track(value: &Track) -> GridTemplateComponent<String> {
 }
 
 fn dimension_auto(length: Length) -> LengthPercentageAuto {
+    let viewport = VIEWPORT.with(|cell| cell.get());
     match length {
         Length::Auto => LengthPercentageAuto::auto(),
         Length::Px(value) => LengthPercentageAuto::length(value),
         Length::Percent(value) => LengthPercentageAuto::percent(value / 100.0),
+        Length::Vw(value) => LengthPercentageAuto::length(viewport.0 * value / 100.0),
+        Length::Vh(value) => LengthPercentageAuto::length(viewport.1 * value / 100.0),
+        Length::Vmin(value) => LengthPercentageAuto::length(viewport.0.min(viewport.1) * value / 100.0),
+        Length::Vmax(value) => LengthPercentageAuto::length(viewport.0.max(viewport.1) * value / 100.0),
     }
 }
 
 fn dimension(length: Length) -> Dimension {
+    dimension_in(length, VIEWPORT.with(|cell| cell.get()))
+}
+
+/// Pixels for every length kind, with the viewport available for vw/vh.
+fn dimension_in(length: Length, viewport: (f32, f32)) -> Dimension {
     match length {
         Length::Auto => Dimension::auto(),
         Length::Px(value) => Dimension::length(value),
         Length::Percent(value) => Dimension::percent(value / 100.0),
+        Length::Vw(value) => Dimension::length(viewport.0 * value / 100.0),
+        Length::Vh(value) => Dimension::length(viewport.1 * value / 100.0),
+        Length::Vmin(value) => Dimension::length(viewport.0.min(viewport.1) * value / 100.0),
+        Length::Vmax(value) => Dimension::length(viewport.0.max(viewport.1) * value / 100.0),
     }
 }
 

@@ -77,15 +77,33 @@ pub fn parse(input: &str) -> Result<Node, String> {
                     i = end + 1;
                     continue;
                 }
-                let popped = stack.pop().ok_or("closing tag without open element")?;
+                let mut popped = stack.pop().ok_or("closing tag without open element")?;
+                // Text that arrived before the first child stays in front of it.
+                if !popped.text.is_empty() && !popped.children.is_empty() {
+                    let text = std::mem::take(&mut popped.text);
+                    popped.children.insert(
+                        0,
+                        Node {
+                            tag: "#text".into(),
+                            attrs: Vec::new(),
+                            children: Vec::new(),
+                            text,
+                        },
+                    );
+                }
                 if popped.tag != name.trim() {
                     return Err(format!("expected </{}>, found </{}>", popped.tag, name.trim()));
+                }
+                if popped.children.len() == 1 && popped.children[0].tag == "#text" {
+                    popped.text = popped.children[0].text.clone();
+                    popped.children.clear();
                 }
                 stack.last_mut().unwrap().children.push(popped);
                 i = end + 1;
                 continue;
             }
-            let end = find(&bytes, i, '>').ok_or("unterminated tag")?;
+            // A `>` inside a quoted attribute is not the end of the tag.
+            let end = tag_end(&bytes, i + 1).ok_or("unterminated tag")?;
             let raw: String = bytes[i + 1..end].iter().collect();
             // <path ... /> closes itself, exactly like a void element.
             let self_closing = raw.trim_end().ends_with('/');
@@ -150,7 +168,19 @@ pub fn parse(input: &str) -> Result<Node, String> {
             .unwrap_or(bytes.len());
         let text: String = bytes[i..end].iter().collect();
         if !text.trim().is_empty() {
-            stack.last_mut().unwrap().text.push_str(text.trim());
+            // Mixed content: text between child elements becomes its own node, so a
+            // paragraph with a <strong> in it keeps both halves.
+            let parent = stack.last_mut().unwrap();
+            if parent.children.is_empty() {
+                parent.text.push_str(text.trim());
+            } else {
+                parent.children.push(Node {
+                    tag: "#text".into(),
+                    attrs: Vec::new(),
+                    children: Vec::new(),
+                    text: text.trim().to_string(),
+                });
+            }
         }
         i = end;
     }
@@ -160,6 +190,25 @@ pub fn parse(input: &str) -> Result<Node, String> {
         return Err(format!("{} element(s) left open: {}", open.len(), open.join(", ")));
     }
     Ok(stack.pop().unwrap())
+}
+
+
+/// End of a tag, ignoring > inside quoted attribute values.
+fn tag_end(chars: &[char], from: usize) -> Option<usize> {
+    let mut quote: Option<char> = None;
+    let mut index = from;
+    while index < chars.len() {
+        let character = chars[index];
+        match quote {
+            Some(open) if character == open => quote = None,
+            Some(_) => {}
+            None if character == '"' || character == '\'' => quote = Some(character),
+            None if character == '>' => return Some(index),
+            None => {}
+        }
+        index += 1;
+    }
+    None
 }
 
 fn find(chars: &[char], from: usize, needle: char) -> Option<usize> {

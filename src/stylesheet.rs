@@ -193,6 +193,26 @@ impl Stylesheet {
             let declarations = &rest[open + 1..open + close];
             rest = &rest[open + close + 1..];
 
+            // At-rules (@media, @supports, @font-face, @keyframes) are skipped whole,
+            // with their nested braces, instead of being read as broken rules.
+            if selector_text.trim_start().starts_with('@') {
+                let mut rest_chars = rest.chars();
+                let mut depth = 0i32;
+                while let Some(character) = rest_chars.next() {
+                    match character {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth <= 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                continue;
+            }
+
             for selector in selector_text.split(',') {
                 let selector = selector.trim();
                 if selector.is_empty() {

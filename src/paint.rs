@@ -20,7 +20,10 @@ pub fn paint(
     let mut pixmap = Pixmap::new(width, height).ok_or("cannot allocate the frame buffer")?;
     pixmap.fill(background);
 
-    for node in layout.boxes() {
+    // z-index first, then the order the boxes were laid out.
+    let mut boxes = layout.boxes();
+    boxes.sort_by_key(|node| node.style.z_index);
+    for node in boxes {
         let style = &node.style;
         if style.background.alpha() > 0.0 && node.width > 0.0 && node.height > 0.0 {
             let mut paint = Paint::default();

@@ -39,6 +39,10 @@ pub enum Length {
     Auto,
     Px(f32),
     Percent(f32),
+    Vw(f32),
+    Vh(f32),
+    Vmin(f32),
+    Vmax(f32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -90,6 +94,7 @@ pub struct Style {
     pub font_family: Option<String>,
     pub has_font_family: bool,
     pub uppercase: bool,
+    pub z_index: i32,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -150,6 +155,7 @@ impl Default for Style {
             font_family: None,
             has_font_family: false,
             uppercase: false,
+            z_index: 0,
             grid_columns: Vec::new(),
             table_columns: 0,
             inline_row: false,
@@ -372,6 +378,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "right" => style.inset[1] = px(value),
             "bottom" => style.inset[2] = px(value),
             "left" => style.inset[3] = px(value),
+            "z-index" => style.z_index = value.parse().unwrap_or(0),
             "line-height" => {
                 style.line_height = if let Some(number) = value.parse::<f32>().ok() {
                     (style.font_size * number).round()
@@ -416,6 +423,9 @@ impl Style {
         }
         if from.uppercase {
             self.uppercase = true;
+        }
+        if from.z_index != 0 {
+            self.z_index = from.z_index;
         }
         for (name, value) in &from.vars {
             self.vars.insert(name.clone(), value.clone());
@@ -659,6 +669,36 @@ fn length(value: &str) -> Length {
     let value = value.trim();
     if value == "auto" {
         return Length::Auto;
+    }
+    if let Some(inner) = value.strip_prefix("clamp(").and_then(|rest| rest.strip_suffix(')')) {
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if parts.len() == 3 {
+            // Approximate: clamp against the middle value, which is what a static
+            // render can honour without a layout pass.
+            return length(parts[1]);
+        }
+    }
+    if let Some(inner) = value.strip_prefix("min(").and_then(|rest| rest.strip_suffix(')')) {
+        if let Some(first) = inner.split(',').next() {
+            return length(first.trim());
+        }
+    }
+    if let Some(inner) = value.strip_prefix("max(").and_then(|rest| rest.strip_suffix(')')) {
+        if let Some(first) = inner.split(',').next() {
+            return length(first.trim());
+        }
+    }
+    for (suffix, unit) in [("vw", 0), ("vh", 1), ("vmin", 2), ("vmax", 3)] {
+        if let Some(number) = value.strip_suffix(suffix) {
+            if let Ok(parsed) = number.trim().parse::<f32>() {
+                return match unit {
+                    0 => Length::Vw(parsed),
+                    1 => Length::Vh(parsed),
+                    2 => Length::Vmin(parsed),
+                    _ => Length::Vmax(parsed),
+                };
+            }
+        }
     }
     if let Some(percent) = value.strip_suffix('%') {
         return percent.parse().map(Length::Percent).unwrap_or(Length::Auto);

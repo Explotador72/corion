@@ -14,10 +14,17 @@ fn main() {
     };
     let mut tags: Vec<String> = Vec::new();
     walk(&root, &mut tags, 0);
-    println!("{} elements, first 40:", tags.len());
-    for tag in tags.iter().take(40) {
+    println!("{} entries:", tags.len());
+    for tag in tags.iter().take(12) {
         println!("  {tag}");
     }
+    println!("  ...");
+    for tag in tags.iter().skip(tags.len().saturating_sub(12)) {
+        println!("  {tag}");
+    }
+    let with_text = tags.iter().filter(|tag| tag.contains('[') && !tag.ends_with("[]")).count();
+    let texts = tags.iter().filter(|tag| tag.contains("#text")).count();
+    println!("with text: {with_text}, #text nodes: {texts}");
 }
 
 fn walk(node: &Node, out: &mut Vec<String>, depth: usize) {
