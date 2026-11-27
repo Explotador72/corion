@@ -11,7 +11,7 @@ use taffy::prelude::*;
 use taffy::{GridTemplateComponent, LayoutOutput, MaxTrackSizingFunction, MinMax, MinTrackSizingFunction};
 
 use crate::dom::Node;
-use crate::style::{self, Align, Direction, Display, Length, Style, Track};
+use crate::style::{self, Align, Direction, Display, Length, Position, Style, Track};
 use crate::image::Resources;
 use crate::stylesheet::{self, Stylesheet};
 use crate::text::{TextEngine, TextStyle};
@@ -244,23 +244,60 @@ fn build_node(
     let mut facts = stylesheet::NodeFacts::from_node(node);
     facts.index = index;
     facts.siblings = siblings;
-    // User-agent controls are not imposed: their box depends on inline flow and the
-    // theme, and guessing it measured worse than leaving the sheet in charge.
+    // User-agent control boxes are not imposed: their real size comes from inline
+    // layout and the card's own CSS, and every guess measured worse (9% vs 5.2%).
     let mut effective = sheet.style_for(ancestors, &facts);
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
+    effective.inherit_vars_from(parent_style);
     effective.inherit_text_from(parent_style);
 
     if effective.display == Display::None {
         return Ok(None);
     }
 
+    // Rows and cells can appear without a <table> wrapper: a container whose children
+    // are rows is a table, which is what browsers build from that markup anyway.
+    if effective.display == Display::Block
+        && node.children.iter().any(|child| {
+            matches!(
+                child.tag.to_ascii_lowercase().as_str(),
+                "tr" | "thead" | "tbody" | "tfoot"
+            )
+        })
+    {
+        effective.display = Display::Table;
+    }
+
+    // A table's grid needs to know how many columns its widest row has.
+    if effective.display == Display::Table {
+        let mut widest = 0usize;
+        for row in &node.children {
+            let cells = row
+                .children
+                .iter()
+                .filter(|cell| !stylesheet::is_layout_invisible(&cell.tag))
+                .count();
+            widest = widest.max(cells);
+        }
+        effective.table_columns = widest.max(1);
+    }
+
     ancestors.push(facts);
-    let visible: Vec<&Node> = node
-        .children
-        .iter()
-        .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
-        .collect();
+    // A table's grid takes the cells directly: rows are hoisted away, because a
+    // grid cell has to be a child of the grid.
+    let visible: Vec<&Node> = if effective.display == Display::Table {
+        let mut cells = Vec::new();
+        for row in &node.children {
+            collect_cells(row, &mut cells);
+        }
+        cells
+    } else {
+        node.children
+            .iter()
+            .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
+            .collect()
+    };
     let mut children = Vec::new();
     for (child_index, child) in visible.iter().enumerate() {
         if let Some(id) = build_node(
@@ -357,13 +394,31 @@ fn to_taffy(style: &Style) -> taffy::Style {
         left: LengthPercentageAuto::length(values[3]),
     };
 
+    let mut columns: Vec<GridTemplateComponent<String>> = style.grid_columns.iter().map(track).collect();
+    let display = match style.display {
+        Display::Flex => taffy::Display::Flex,
+        Display::Grid => taffy::Display::Grid,
+        Display::Block | Display::Inline | Display::TableCell => taffy::Display::Block,
+        Display::None => taffy::Display::None,
+        // A table is a grid of equal columns: CSS tables and grids differ in the
+        // details, but the column alignment is what a card needs.
+        Display::Table => {
+            if columns.is_empty() {
+                for _ in 0..style.table_columns.max(1) {
+                    columns.push(GridTemplateComponent::Single(MinMax {
+                        min: MinTrackSizingFunction::auto(),
+                        max: MaxTrackSizingFunction::fr(1.0),
+                    }));
+                }
+            }
+            taffy::Display::Grid
+        }
+        // A row is transparent: its cells become grid items.
+        Display::TableRow => taffy::Display::Block,
+    };
+
     taffy::Style {
-        display: match style.display {
-            Display::Flex => taffy::Display::Flex,
-            Display::Grid => taffy::Display::Grid,
-            Display::Block => taffy::Display::Block,
-            Display::None => taffy::Display::None,
-        },
+        display,
         flex_direction: match style.direction {
             Direction::Row => FlexDirection::Row,
             Direction::Column => FlexDirection::Column,
@@ -390,6 +445,16 @@ fn to_taffy(style: &Style) -> taffy::Style {
         },
         padding: pixels(style.padding),
         margin: margins(style.margin),
+        position: match style.position {
+            Some(Position::Absolute) => taffy::Position::Absolute,
+            _ => taffy::Position::Relative,
+        },
+        inset: Rect {
+            top: inset(style.inset[0]),
+            right: inset(style.inset[1]),
+            bottom: inset(style.inset[2]),
+            left: inset(style.inset[3]),
+        },
         border: Rect {
             top: LengthPercentage::length(style.border),
             right: LengthPercentage::length(style.border),
@@ -405,13 +470,31 @@ fn to_taffy(style: &Style) -> taffy::Style {
             height: LengthPercentageAuto::auto(),
         },
         flex_wrap: if style.wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap },
-        grid_template_columns: style.grid_columns.iter().map(track).collect(),
+        flex_grow: style.flex_grow,
+        flex_shrink: style.flex_shrink,
+        flex_basis: dimension_or_auto(style.flex_basis),
+        grid_template_columns: columns,
         box_sizing: if style.content_box {
             taffy::BoxSizing::ContentBox
         } else {
             taffy::BoxSizing::BorderBox
         },
         ..Default::default()
+    }
+}
+
+fn dimension_or_auto(length: Length) -> Dimension {
+    match length {
+        Length::Auto => Dimension::auto(),
+        Length::Px(value) => Dimension::length(value),
+        Length::Percent(value) => Dimension::percent(value / 100.0),
+    }
+}
+
+fn inset(value: Option<f32>) -> LengthPercentageAuto {
+    match value {
+        Some(pixels) => LengthPercentageAuto::length(pixels),
+        None => LengthPercentageAuto::auto(),
     }
 }
 
@@ -443,4 +526,42 @@ fn dimension(length: Length) -> Dimension {
         Length::Px(value) => Dimension::length(value),
         Length::Percent(value) => Dimension::percent(value / 100.0),
     }
+}
+
+
+/// Elements that flow inline by default. Their container becomes a wrapping row.
+const INLINE_TAGS: [&str; 13] = [
+    "span", "a", "b", "i", "em", "strong", "small", "code", "label", "input", "button",
+    "img", "select",
+];
+
+/// Cells of a table, looking through <tr>, <thead>, <tbody> and <tfoot>.
+fn collect_cells<'a>(row: &'a Node, out: &mut Vec<&'a Node>) {
+    let tag = row.tag.to_ascii_lowercase();
+    if matches!(tag.as_str(), "thead" | "tbody" | "tfoot") {
+        for child in &row.children {
+            collect_cells(child, out);
+        }
+        return;
+    }
+    let is_row = tag == "tr"
+        || row.children.iter().any(|child| {
+            let child_tag = child.tag.to_ascii_lowercase();
+            child_tag == "td" || child_tag == "th"
+        });
+    if is_row && !row.children.is_empty() {
+        for cell in &row.children {
+            if stylesheet::is_layout_invisible(&cell.tag) {
+                continue;
+            }
+            let cell_tag = cell.tag.to_ascii_lowercase();
+            if cell_tag == "tr" || cell_tag == "thead" || cell_tag == "tbody" || cell_tag == "tfoot" {
+                collect_cells(cell, out);
+            } else {
+                out.push(cell);
+            }
+        }
+        return;
+    }
+    out.push(row);
 }

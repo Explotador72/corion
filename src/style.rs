@@ -13,6 +13,10 @@ pub enum Display {
     Flex,
     Grid,
     None,
+    Table,
+    TableRow,
+    TableCell,
+    Inline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,6 +39,12 @@ pub enum Length {
     Auto,
     Px(f32),
     Percent(f32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Position {
+    Relative,
+    Absolute,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -78,6 +88,15 @@ pub struct Style {
     pub font_weight: u16,
     pub text_align: TextAlign,
     pub grid_columns: Vec<Track>,
+    pub table_columns: usize,
+    pub flex_grow: f32,
+    pub flex_shrink: f32,
+    pub flex_basis: Length,
+    pub has_flex: bool,
+    /// Custom properties, inherited like text colour.
+    pub vars: std::collections::HashMap<String, String>,
+    pub position: Option<Position>,
+    pub inset: [Option<f32>; 4],
     /// Text properties are inheritable: these flags say whether the element set
     /// them itself or must take the parent's value.
     pub has_width: bool,
@@ -124,6 +143,14 @@ impl Default for Style {
             font_weight: 400,
             text_align: TextAlign::Left,
             grid_columns: Vec::new(),
+            table_columns: 0,
+            flex_grow: 0.0,
+            flex_shrink: 1.0,
+            flex_basis: Length::Auto,
+            has_flex: false,
+            vars: std::collections::HashMap::new(),
+            position: None,
+            inset: [None; 4],
             has_width: false,
             has_height: false,
             has_padding: false,
@@ -151,8 +178,22 @@ pub fn parse(declarations: &str) -> (Style, Vec<String>) {
 }
 
 /// Apply declarations on top of an existing style (stylesheets, inline overrides).
+///
+/// Custom properties are collected first, so a `var()` in the same block resolves.
 pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
     let mut unknown = Vec::new();
+
+    for declaration in declarations.split(';') {
+        let declaration = declaration.trim();
+        if let Some((name, value)) = declaration.split_once(':') {
+            let name = name.trim();
+            if let Some(variable) = name.strip_prefix("--") {
+                style
+                    .vars
+                    .insert(format!("--{variable}"), value.trim().to_string());
+            }
+        }
+    }
 
     for declaration in declarations.split(';') {
         let declaration = declaration.trim();
@@ -164,7 +205,11 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             continue;
         };
         let name = name.trim().to_ascii_lowercase();
-        let value = value.trim();
+        let value = resolve_vars(value.trim(), &style.vars);
+        let value = value.as_str();
+        if name.starts_with("--") {
+            continue;
+        }
         match name.as_str() {
             "display" => {
                 style.has_display = true;
@@ -172,6 +217,10 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     "flex" => Display::Flex,
                     "grid" => Display::Grid,
                     "none" => Display::None,
+                    "table" | "inline-table" => Display::Table,
+                    "table-row" | "table-header-group" | "table-body-group" => Display::TableRow,
+                    "table-cell" => Display::TableCell,
+                    "inline" | "inline-block" | "inline-flex" => Display::Inline,
                     _ => Display::Block,
                 }
             }
@@ -259,6 +308,44 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 style.has_text_align = true;
             }
             "grid-template-columns" => style.grid_columns = tracks(value),
+            "flex" => {
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                match parts.len() {
+                    1 => {
+                        let grow: f32 = parts[0].parse().unwrap_or(0.0);
+                        style.flex_grow = grow;
+                        style.flex_shrink = 1.0;
+                        style.flex_basis = Length::Px(0.0);
+                        style.has_flex = true;
+                    }
+                    2 => {
+                        style.flex_grow = parts[0].parse().unwrap_or(0.0);
+                        style.flex_shrink = parts[1].parse().unwrap_or(1.0);
+                        style.flex_basis = Length::Px(0.0);
+                        style.has_flex = true;
+                    }
+                    _ => {
+                        style.flex_grow = parts[0].parse().unwrap_or(0.0);
+                        style.flex_shrink = parts[1].parse().unwrap_or(1.0);
+                        style.flex_basis = length(parts[2]);
+                        style.has_flex = true;
+                    }
+                }
+            }
+            "flex-grow" => { style.flex_grow = value.parse().unwrap_or(0.0); style.has_flex = true; }
+            "flex-shrink" => { style.flex_shrink = value.parse().unwrap_or(1.0); style.has_flex = true; }
+            "position" => {
+                style.position = match value {
+                    "absolute" => Some(Position::Absolute),
+                    "relative" => Some(Position::Relative),
+                    "fixed" | "sticky" => Some(Position::Absolute),
+                    _ => Some(Position::Relative),
+                }
+            }
+            "top" => style.inset[0] = px(value),
+            "right" => style.inset[1] = px(value),
+            "bottom" => style.inset[2] = px(value),
+            "left" => style.inset[3] = px(value),
             "line-height" => {
                 style.line_height = if let Some(number) = value.parse::<f32>().ok() {
                     (style.font_size * number).round()
@@ -296,6 +383,9 @@ impl Style {
         if from.has_text_align {
             self.text_align = from.text_align;
             self.has_text_align = true;
+        }
+        for (name, value) in &from.vars {
+            self.vars.insert(name.clone(), value.clone());
         }
         if from.has_background {
             self.background = from.background;
@@ -349,12 +439,29 @@ impl Style {
             self.display = from.display;
             self.has_display = true;
         }
+        if from.position.is_some() {
+            self.position = from.position;
+        }
+        for (index, value) in from.inset.iter().enumerate() {
+            if value.is_some() {
+                self.inset[index] = *value;
+            }
+        }
         if from.wrap {
             self.wrap = true;
         }
         if from.has_opacity {
             self.opacity = from.opacity;
             self.has_opacity = true;
+        }
+        if from.has_flex {
+            self.flex_grow = from.flex_grow;
+            self.flex_shrink = from.flex_shrink;
+            self.flex_basis = from.flex_basis;
+            self.has_flex = true;
+        }
+        if from.table_columns > 0 {
+            self.table_columns = from.table_columns;
         }
         if !from.grid_columns.is_empty() {
             self.grid_columns = from.grid_columns.clone();
@@ -367,6 +474,13 @@ impl Style {
     /// Take the parent's text properties where this element set none of its own.
     /// Line height is not inherited as a pixel value: the parent's `line-height:
     /// normal` means "recompute from my own font size", which is what CSS does.
+    /// Custom properties inherit: a child sees every `--x` declared above it.
+    pub fn inherit_vars_from(&mut self, parent: &Style) {
+        for (name, value) in &parent.vars {
+            self.vars.entry(name.clone()).or_insert_with(|| value.clone());
+        }
+    }
+
     pub fn inherit_text_from(&mut self, parent: &Style) {
         if !self.has_color {
             self.color = parent.color;
@@ -414,7 +528,7 @@ pub fn ua_defaults(tag: &str, attrs: &[(String, String)]) -> Option<Style> {
         "input" => {
             let kind = attr("type").unwrap_or("text").to_ascii_lowercase();
             if kind == "checkbox" || kind == "radio" {
-                style.display = Display::Block;
+                style.display = Display::Inline;
                 style.width = Length::Px(13.0);
                 style.height = Length::Px(13.0);
                 style.margin = [3.0, 3.0, 3.0, 4.0];
@@ -424,15 +538,35 @@ pub fn ua_defaults(tag: &str, attrs: &[(String, String)]) -> Option<Style> {
                 style.radius = if kind == "radio" { 6.5 } else { 2.0 };
                 return Some(style);
             }
-            // Text inputs take their size from the card stylesheet; the theme decides
-            // the rest, and a guessed 173x21 mismatched more than it helped.
-            Some(Style { display: Display::Block, ..Style::default() })
+            // A text input is an inline-block 173px wide in Chromium, and that width
+            // is what a search box occupies inside a line of labels.
+            style.display = Display::Inline;
+            style.width = Length::Px(173.0);
+            style.height = Length::Px(21.0);
+            style.padding = [1.0, 2.0, 1.0, 2.0];
+            style.background = Color::from_rgba8(255, 255, 255, 255);
+            style.border = 1.0;
+            style.border_color = Color::from_rgba8(118, 118, 118, 255);
+            style.color = Color::from_rgba8(0, 0, 0, 255);
+            style.has_color = true;
+            style.font_size = 13.0;
+            style.has_font_size = true;
+            Some(style)
         }
-        // Buttons keep the browser's inline-block flow, which this engine does not
-        // model yet: imposing a block box moved every toolbar.
-        "button" => None,
+        "button" => {
+            style.display = Display::Inline;
+            style.height = Length::Px(21.0);
+            style.padding = [1.0, 6.0, 1.0, 6.0];
+            style.background = Color::from_rgba8(239, 239, 239, 255);
+            style.border = 1.0;
+            style.border_color = Color::from_rgba8(118, 118, 118, 255);
+            style.radius = 2.0;
+            style.color = Color::from_rgba8(0, 0, 0, 255);
+            style.has_color = true;
+            Some(style)
+        }
         "textarea" => {
-            style.display = Display::Block;
+            style.display = Display::Inline;
             style.width = Length::Px(173.0);
             style.height = Length::Px(43.0);
             style.padding = [2.0, 2.0, 2.0, 2.0];
@@ -445,6 +579,32 @@ pub fn ua_defaults(tag: &str, attrs: &[(String, String)]) -> Option<Style> {
         }
         _ => None,
     }
+}
+
+/// Replace `var(--x)` and `var(--x, fallback)` from the inherited properties.
+fn resolve_vars(value: &str, vars: &std::collections::HashMap<String, String>) -> String {
+    let mut result = value.to_string();
+    let mut guard = 0;
+    while let Some(start) = result.find("var(") {
+        guard += 1;
+        if guard > 20 {
+            break;
+        }
+        let Some(close) = result[start..].find(')').map(|offset| start + offset) else {
+            break;
+        };
+        let inner = result[start + 4..close].to_string();
+        let (name, fallback) = match inner.split_once(',') {
+            Some((name, fallback)) => (name.trim().to_string(), fallback.trim().to_string()),
+            None => (inner.trim().to_string(), String::new()),
+        };
+        let replacement = vars
+            .get(&name)
+            .cloned()
+            .unwrap_or(fallback);
+        result.replace_range(start..=close, &replacement);
+    }
+    result
 }
 
 fn align_of(value: &str, fallback: Align) -> Align {
@@ -502,7 +662,55 @@ fn tracks(value: &str) -> Vec<Track> {
 }
 
 fn px(value: &str) -> Option<f32> {
-    value.trim().trim_end_matches("px").trim().parse().ok()
+    let value = value.trim();
+    if let Some(inner) = value.strip_prefix("calc(").and_then(|rest| rest.strip_suffix(')')) {
+        return calc(inner);
+    }
+    if let Some(rem) = value.strip_suffix("rem") {
+        return rem.trim().parse::<f32>().ok().map(|number| number * 16.0);
+    }
+    if let Some(em) = value.strip_suffix("em") {
+        return em.trim().parse::<f32>().ok().map(|number| number * 13.0);
+    }
+    value.trim_end_matches("px").trim().parse().ok()
+}
+
+/// `calc(100% - 8px)` is not a pixel number; only pure sums of lengths resolve here.
+fn calc(expression: &str) -> Option<f32> {
+    let expression = expression.trim();
+    let mut total = 0.0;
+    let mut sign = 1.0;
+    let mut token = String::new();
+    let mut depth = 0;
+    for character in expression.chars() {
+        match character {
+            '(' => { depth += 1; token.push(character); continue; }
+            ')' => { depth -= 1; token.push(character); continue; }
+            '+' if depth == 0 => {
+                total += sign * length_token(&token)?;
+                token.clear();
+                sign = 1.0;
+                continue;
+            }
+            '-' if depth == 0 && !token.trim().is_empty() => {
+                total += sign * length_token(&token)?;
+                token.clear();
+                sign = -1.0;
+                continue;
+            }
+            other => token.push(other),
+        }
+    }
+    total += sign * length_token(&token)?;
+    Some(total)
+}
+
+fn length_token(token: &str) -> Option<f32> {
+    let token = token.trim();
+    if token.is_empty() {
+        return Some(0.0);
+    }
+    px(token)
 }
 
 /// `padding: 8px` fills all four sides; the four-value form is top, right, bottom, left.

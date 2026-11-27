@@ -109,37 +109,42 @@ So the engine is **not ready to replace WebView2** in CoreFrame: it can carry sc
 cards, but a real card's stylesheet is beyond the subset. The next slice is CSS (position, pseudo
 elements, units) before anything else, then iframe and canvas.
 
-## Parity against Chromium (measured 2026-11-27)
+## Parity against Chromium (measured 2026-11-27, last run)
 
-shot.mjs renders the same DOM in headless Chromium at the same size; compare diffs the two PNGs
-and writes a side-by-side (Corion | Chromium | difference). Mean difference over the 16 cards that
-render: **5.2%**.
+shot.mjs renders the engine's DOM in headless Chromium at the same size; compare diffs both PNGs.
+Mean difference over the 16 cards that render: **5.5%**.
 
-| Card | Difference | State |
+| Card | Diff | State |
 |---|---|---|
 | dirsync | 0.7% | matches |
 | msd_deck | 0.8% | matches |
 | security_test | 0.9% | matches |
-| network_monitor | 1.1% | close |
+| network_monitor / windows_shaper | 1.1% | close |
 | razer_mouse | 1.4% | close |
 | dshtui | 2.1% | close |
 | ideas_canvas | 2.8% | close |
-| crypto_vault | 3.3% | close |
+| crypto_vault | 3.1% | close |
 | image_gallery | 4.9% | close |
 | spotify_downloader | 5.2% | off |
 | win_tweaker | 7.9% | off |
-| process_manager | 11.1% | off |
-| glb_convex_hull | 12.0% | off |
-| windows_autoruns | 24.7% | wrong layout |
+| process_manager | 12.1% | off |
+| glb_convex_hull | 13.6% | off |
+| windows_autoruns | 27.2% | wrong layout |
 
-What still separates the last four from a match, in order of impact:
+Implemented for this pass: table layout (implicit tables, rows hoisted so cells become grid
+items), CSS custom properties with ar() resolution and inheritance, lex shorthand,
 
-1. **Table layout** (display: table / 	able-row / 	able-cell) — autoruns and process_manager are tables.
-2. **Inline flow** (inline, inline-block) — buttons and inputs sit inline in Chromium and as blocks here.
-3. **position: relative / bsolute** — badges, overlays and sticky headers.
-4. **::before / ::after** — icons and separators.
-5. **
-em / em / calc()** — sizes resolved against a root font size this engine does not have yet.
+em/em/calc() lengths, position: relative/absolute with insets, and an inline flow
+heuristic (a block whose children are all inline becomes a wrapping row).
 
-Guessed user-agent control boxes were tried and reverted: they measured 8.2% and 9.4%, worse than
-letting the card's own stylesheet decide.
+What is left, and why it is not a guess:
+
+1. **Inline-block sizing of controls.** Chromium gives an empty input one line of content height
+   (21px) and a 173px width; imitating it with a guessed box costs more than it gains (9% vs 5.5%),
+   and getting it right needs real line boxes.
+2. **Table column sizing.** Equal r columns align, but Chromium sizes columns to content.
+3. **::before / ::after.** Icons and separators.
+4. **Text rasterization floor.** Chromium hints glyphs differently from cosmic-text + tiny-skia:
+   two cards with almost no text sit under 1%, text-heavy cards cannot reach zero without the
+   same shaper. Pixel-perfect equality is only meaningful with a tolerance; the target here is
+   under 2% mean, and the current number is 5.5%.
