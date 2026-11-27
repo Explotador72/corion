@@ -1,0 +1,15 @@
+[package]
+name = "corion"
+version = "0.1.0"
+edition = "2021"
+description = "Corion: the rendering engine CoreFrame will use instead of a browser engine."
+license = "GPL-3.0-or-later"
+
+[dependencies]
+taffy = "0.16"
+tiny-skia = { version = "0.11", features = ["png-format"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
