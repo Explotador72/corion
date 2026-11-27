@@ -1,8 +1,9 @@
 //! Layout: the DOM becomes a taffy tree and is measured for a viewport.
 //!
-//! Text is measured through the same engine that will paint it, so a line's
-//! height at layout time is the height it occupies on screen. That is the whole
-//! reason text is not a fixed-size box here.
+//! Three style sources meet here, in the order a browser applies them: inherited
+//! text properties, then matched style-sheet rules, then the inline `style`
+//! attribute. Text is measured through the same engine that will paint it, so a
+//! line's height at layout time is the height it occupies on screen.
 
 use std::collections::HashMap;
 
@@ -11,6 +12,7 @@ use taffy::LayoutOutput;
 
 use crate::dom::Node;
 use crate::style::{self, Align, Direction, Display, Length, Style};
+use crate::stylesheet::{self, Stylesheet};
 use crate::text::{TextEngine, TextStyle};
 
 pub struct Layout {
@@ -18,6 +20,8 @@ pub struct Layout {
     pub root: NodeId,
     pub styles: HashMap<NodeId, Style>,
     pub texts: HashMap<NodeId, (String, TextStyle)>,
+    /// Selectors and declarations the sheet could not apply, for diagnostics.
+    pub unsupported: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -65,13 +69,25 @@ pub fn layout(
     height: f32,
     engine: &mut TextEngine,
 ) -> Result<Layout, String> {
+    let sheet = Stylesheet::from_document(node);
+
     let mut tree: TaffyTree<()> = TaffyTree::new();
     let mut styles: HashMap<NodeId, Style> = HashMap::new();
     let mut texts: HashMap<NodeId, (String, TextStyle)> = HashMap::new();
 
-    let root = build_children(&mut tree, &mut styles, &mut texts, node)?;
+    let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
+    let root_style = Style::default();
+    let root = build_children(
+        &mut tree,
+        &mut styles,
+        &mut texts,
+        node,
+        &sheet,
+        &mut ancestors,
+        &root_style,
+    )?;
 
-    let mut measure = engine;
+    let measure_engine = engine;
     tree.compute_layout_with_measure(
         root,
         Size {
@@ -80,7 +96,7 @@ pub fn layout(
         },
         |layout_input, node, _context, _style| {
             let known = layout_input.known_dimensions;
-            let Some((text, style)) = texts.get(&node) else {
+            let Some((text, text_style)) = texts.get(&node) else {
                 return LayoutOutput {
                     size: Size {
                         width: known.width.unwrap_or(0.0),
@@ -93,7 +109,7 @@ pub fn layout(
                 AvailableSpace::Definite(value) => value,
                 _ => known.width.unwrap_or(10_000.0),
             };
-            let (text_width, text_height) = measure.measure(text, style, available_width);
+            let (text_width, text_height) = measure_engine.measure(text, text_style, available_width);
             LayoutOutput {
                 size: Size {
                     width: known.width.unwrap_or(text_width),
@@ -110,6 +126,7 @@ pub fn layout(
         root,
         styles,
         texts,
+        unsupported: sheet.unsupported,
     })
 }
 
@@ -118,10 +135,24 @@ fn build_children(
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, (String, TextStyle)>,
     node: &Node,
+    sheet: &Stylesheet,
+    ancestors: &mut Vec<stylesheet::NodeFacts>,
+    parent_style: &Style,
 ) -> Result<NodeId, String> {
     let mut children = Vec::new();
     for child in &node.children {
-        children.push(build_node(tree, styles, texts, child)?);
+        if stylesheet::is_layout_invisible(&child.tag) {
+            continue;
+        }
+        children.push(build_node(
+            tree,
+            styles,
+            texts,
+            child,
+            sheet,
+            ancestors,
+            parent_style,
+        )?);
     }
     tree.new_with_children(
         taffy::Style {
@@ -142,26 +173,47 @@ fn build_node(
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, (String, TextStyle)>,
     node: &Node,
+    sheet: &Stylesheet,
+    ancestors: &mut Vec<stylesheet::NodeFacts>,
+    parent_style: &Style,
 ) -> Result<NodeId, String> {
-    let (parsed, _unknown) = style::parse(&node.style());
+    // Inherited text properties, then the sheet, then the inline attribute.
+    let mut effective = sheet.style_for(ancestors, node);
+    let (inline, _unknown) = style::parse(&node.style());
+    effective.overlay(&inline);
+    effective.inherit_text_from(parent_style);
 
+    let facts = stylesheet::NodeFacts::from_node(node);
+    ancestors.push(facts);
     let mut children = Vec::new();
     for child in &node.children {
-        children.push(build_node(tree, styles, texts, child)?);
+        if stylesheet::is_layout_invisible(&child.tag) {
+            continue;
+        }
+        children.push(build_node(
+            tree,
+            styles,
+            texts,
+            child,
+            sheet,
+            ancestors,
+            &effective,
+        )?);
     }
+    ancestors.pop();
 
-    let taffy_style = to_taffy(&parsed);
+    let taffy_style = to_taffy(&effective);
     let id = if children.is_empty() {
         tree.new_leaf(taffy_style).map_err(|e| e.to_string())?
     } else {
         tree.new_with_children(taffy_style, &children)
             .map_err(|e| e.to_string())?
     };
-    styles.insert(id, parsed.clone());
+    styles.insert(id, effective.clone());
 
     // Text on a leaf element only: a container's stray text has no box to live in.
     if children.is_empty() && !node.text.trim().is_empty() {
-        texts.insert(id, (node.text.trim().to_string(), parsed.text_style()));
+        texts.insert(id, (node.text.trim().to_string(), effective.text_style()));
     }
 
     Ok(id)

@@ -9,6 +9,7 @@ pub mod layout;
 pub mod paint;
 pub mod script;
 pub mod style;
+pub mod stylesheet;
 pub mod text;
 
 use tiny_skia::Color;

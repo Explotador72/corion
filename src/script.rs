@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rquickjs::{Context, Ctx, Function, Runtime, Value};
+use rquickjs::{Context, Ctx, Function, Runtime};
 
 use crate::document::{Document, NodeId};
 
@@ -36,6 +36,21 @@ pub fn run(script: &str, document: Document, fetch: FetchFn) -> Result<Document,
             return Err(format!("script: {error}: {}", exception_text(&ctx)));
         }
         while ctx.execute_pending_job() {}
+
+        // Advance the virtual clock through due timers. The glue stops itself at
+        // 500 runs per call, so a rogue interval cannot hang the frame.
+        for _ in 0..8 {
+            let ran: i64 = match ctx.eval("__pump(30000)") {
+                Ok(ran) => ran,
+                Err(error) => {
+                    return Err(format!("timers: {error}: {}", exception_text(&ctx)));
+                }
+            };
+            while ctx.execute_pending_job() {}
+            if ran == 0 {
+                break;
+            }
+        }
         Ok(())
     });
 
@@ -241,11 +256,22 @@ fn install<'a>(
     .map_err(bind)?;
     globals.set("__log", log_line).map_err(bind)?;
 
-    // Stored listeners land in M3b with the event loop; accepting them now keeps
-    // an extension's boot from failing on the call.
-    let listen = Function::new(ctx.clone(), move |_id: i64, _event: String, _handler: Value| {})
-        .map_err(bind)?;
-    globals.set("__listen", listen).map_err(bind)?;
+    // Events and timers live in the glue; the host only needs the parent chain
+    // (for bubbling) and a clock that advances through due timers.
+    let dom_parent = dom.clone();
+    let parent_of = Function::new(ctx.clone(), move |id: i64| -> i64 {
+        if id < 0 {
+            return -1;
+        }
+        dom_parent
+            .borrow()
+            .get(NodeId(id as usize))
+            .and_then(|element| element.parent)
+            .map(|parent| parent.0 as i64)
+            .unwrap_or(-1)
+    })
+    .map_err(bind)?;
+    globals.set("__parent", parent_of).map_err(bind)?;
 
     Ok(())
 }

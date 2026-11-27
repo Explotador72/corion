@@ -78,7 +78,10 @@ impl TextEngine {
 
         for run in buffer.layout_runs() {
             for glyph in run.glyphs {
-                let physical = glyph.physical((x, y + run.line_y), 1.0);
+                // line_top is the line box's y inside the buffer; line_y is the
+                // baseline inside that box. Using line_y here stacked every line of
+                // a paragraph on top of the first one.
+                let physical = glyph.physical((x, y + run.line_top), 1.0);
                 let Some(image) = self
                     .swash_cache
                     .get_image_uncached(&mut self.font_system, physical.cache_key)

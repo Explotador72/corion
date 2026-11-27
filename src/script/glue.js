@@ -21,7 +21,9 @@
       remove() { __remove(id); },
       getAttribute(name) { return __attr(id, name); },
       setAttribute(name, value) { __setAttr(id, name, String(value)); },
-      addEventListener(type, handler) { __listen(id, type, handler); },
+      addEventListener(type, handler) { listen(id, type, handler); },
+      removeEventListener(type, handler) { removeListener(id, type, handler); },
+      dispatchEvent(type, detail) { return dispatch(id, type, detail); },
       querySelector(selector) {
         const found = __query(selector, id);
         return found < 0 ? null : makeNode(found);
@@ -62,6 +64,96 @@
     return node;
   }
 
+  // ── events and timers ──────────────────────────────────────────────
+  // Kept on this side on purpose: the host only needs a clock that advances, and
+  // callbacks never cross the boundary, so the Rust side stays free of Persistent
+  // handles and their lifetimes.
+
+  const listeners = [];
+  const timers = [];
+  let timerId = 0;
+  let clock = 0;
+
+  function listen(id, type, handler) {
+    if (typeof handler !== "function") { return; }
+    listeners.push({ id: id, type: type, handler: handler });
+  }
+
+  function removeListener(id, type, handler) {
+    const index = listeners.findIndex(function (entry) {
+      return entry.id === id && entry.type === type && entry.handler === handler;
+    });
+    if (index >= 0) { listeners.splice(index, 1); }
+  }
+
+  function dispatch(id, type, detail) {
+    let current = id;
+    let handled = false;
+    // Bubbling: the target first, then its ancestors, up to the document root.
+    while (current >= 0) {
+      const handlers = listeners.filter(function (entry) {
+        return entry.id === current && entry.type === type;
+      });
+      for (let i = 0; i < handlers.length; i++) {
+        handled = true;
+        try {
+          handlers[i].handler({ type: type, target: makeNode(id), currentTarget: makeNode(current), detail: detail });
+        } catch (error) {
+          __log("listener " + type + ": " + error);
+        }
+      }
+      current = __parent(current);
+    }
+    return handled;
+  }
+
+  function schedule(fn, ms, repeat) {
+    if (typeof fn !== "function") { return 0; }
+    timerId += 1;
+    timers.push({ id: timerId, fn: fn, due: clock + Math.max(0, Number(ms) || 0), interval: repeat ? Math.max(1, Number(ms) || 1) : null });
+    return timerId;
+  }
+
+  function cancel(id) {
+    const index = timers.findIndex(function (entry) { return entry.id === id; });
+    if (index >= 0) { timers.splice(index, 1); }
+  }
+
+  // Run every timer due before `maxMs` of virtual time. Returns how many ran, so
+  // the host can stop calling when nothing is left.
+  globalThis.__pump = function (maxMs) {
+    const limit = clock + Number(maxMs || 0);
+    let ran = 0;
+    while (ran < 500) {
+      timers.sort(function (a, b) { return a.due - b.due; });
+      const next = timers[0];
+      if (!next || next.due > limit) { break; }
+      clock = next.due;
+      // A one-shot leaves the queue before it runs; an interval stays, rescheduled,
+      // so a clearInterval inside its own callback still finds it.
+      if (next.interval === null) {
+        timers.shift();
+      } else {
+        next.due = clock + next.interval;
+      }
+      try {
+        next.fn();
+      } catch (error) {
+        __log("timer: " + error);
+      }
+      ran += 1;
+    }
+    return ran;
+  };
+
+  globalThis.setTimeout = function (fn, ms) { return schedule(fn, ms, false); };
+  globalThis.setInterval = function (fn, ms) { return schedule(fn, ms, true); };
+  globalThis.clearTimeout = function (id) { cancel(id); };
+  globalThis.clearInterval = function (id) { cancel(id); };
+  globalThis.requestAnimationFrame = function (fn) {
+    return schedule(function () { fn(clock); }, 16, false);
+  };
+
   const root = makeNode(__rootId());
 
   globalThis.document = {
@@ -78,7 +170,9 @@
       return __queryAll(selector, -1).map(makeNode);
     },
     createElement: function (tag) { return makeNode(__create(String(tag))); },
-    addEventListener: function (type, handler) { __listen(-1, type, handler); },
+    addEventListener: function (type, handler) { listen(-1, type, handler); },
+    removeEventListener: function (type, handler) { removeListener(-1, type, handler); },
+    dispatchEvent: function (type, detail) { return dispatch(-1, type, detail); },
   };
 
   globalThis.window = globalThis;

@@ -196,3 +196,135 @@ fn the_text_colour_is_used() {
     }
     assert!(reddish > 20, "expected red glyph pixels, found {reddish}");
 }
+
+// ── style: inheritance and sheets ───────────────────────────────────
+
+#[test]
+fn text_properties_inherit_from_the_parent() {
+    let png = render(
+        r#"<div style="padding:0px; background:#000000; color:#ff0000; font-size:24px;">
+             <span>INK</span>
+           </div>"#,
+        160,
+        80,
+    );
+    // The span declares nothing: red and 24px must come from the parent.
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("png");
+    let data = pixmap.data();
+    let mut reddish = 0;
+    for index in (0..data.len()).step_by(4) {
+        let (r, g, b) = (data[index], data[index + 1], data[index + 2]);
+        if r > 120 && g < 80 && b < 80 {
+            reddish += 1;
+        }
+    }
+    assert!(reddish > 20, "inherited colour did not paint: {reddish} red pixels");
+    assert!(ink_in_lowest_row(&png, 160, 80) > 26, "inherited font size should be tall");
+}
+
+/// The lowest ink row, which proxy-backs the line height.
+fn ink_in_lowest_row(png: &[u8], width: u32, height: u32) -> u32 {
+    let pixmap = tiny_skia::Pixmap::decode_png(png).expect("png");
+    let data = pixmap.data();
+    let mut lowest = 0;
+    for y in 0..height {
+        for x in 0..width {
+            let index = ((y * width + x) * 4) as usize;
+            if data[index] > 40 || data[index + 1] > 40 || data[index + 2] > 40 {
+                lowest = lowest.max(y);
+                break;
+            }
+        }
+    }
+    lowest
+}
+
+#[test]
+fn a_style_sheet_paints_the_class() {
+    let png = render(
+        r#"<style>
+             .card { background-color: #0000ff; padding: 6px; }
+             .card .value { color: #00ff00; font-size: 20px; }
+           </style>
+           <div class="card"><span class="value">OK</span></div>"#,
+        160,
+        80,
+    );
+    // The sheet's background is painted (blue) and the descendant rule colours the text.
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("png");
+    let data = pixmap.data();
+    let mut blue = 0;
+    let mut green = 0;
+    for index in (0..data.len()).step_by(4) {
+        let (r, g, b) = (data[index], data[index + 1], data[index + 2]);
+        if b > 120 && r < 80 && g < 80 {
+            blue += 1;
+        }
+        if g > 100 && r < 100 && b < 100 {
+            green += 1;
+        }
+    }
+    assert!(blue > 500, "sheet background missing: {blue}");
+    assert!(green > 10, "sheet colour missing: {green}");
+}
+
+#[test]
+fn the_inline_attribute_wins_over_the_sheet() {
+    let png = render(
+        r#"<style>.box { background-color: #ff0000; }</style>
+           <div class="box" style="background-color: #00ff00; width: 40px; height: 40px;"></div>"#,
+        80,
+        60,
+    );
+    assert_eq!(pixel(&png, 80, 20, 20), (0, 255, 0, 255));
+}
+#[test]
+fn two_stacked_lines_do_not_paint_over_each_other() {
+    let png = render(
+        r#"<div style="padding:0px; background:#000000;">
+             <div style="font-size:22px; color:#00d4ff;">AL DIA</div>
+             <div style="font-size:12px; color:#8d8dab;">2 carpetas</div>
+           </div>"#,
+        200,
+        100,
+    );
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("png");
+    let data = pixmap.data();
+    let mut rows = Vec::new();
+    for y in 0..100u32 {
+        let mut any = false;
+        for x in 0..200u32 {
+            let index = ((y * 200 + x) * 4) as usize;
+            if data[index] > 30 || data[index + 1] > 30 || data[index + 2] > 30 {
+                any = true;
+                break;
+            }
+        }
+        if any {
+            rows.push(y);
+        }
+    }
+    assert!(!rows.is_empty(), "no ink at all");
+    // Each line must own a contiguous band: a jump here means the glyphs of one
+    // line are painted inside the band of the other.
+    let mut bands = Vec::new();
+    let mut start = rows[0];
+    let mut previous = rows[0];
+    for y in rows.iter().skip(1) {
+        if *y > previous + 1 {
+            bands.push((start, previous));
+            start = *y;
+        }
+        previous = *y;
+    }
+    bands.push((start, previous));
+    for band in &bands {
+        assert!(
+            band.1 - band.0 < 30,
+            "a band of {} rows means two lines share the same pixels: {:?}",
+            band.1 - band.0 + 1,
+            bands
+        );
+    }
+    assert!(bands.len() >= 2, "expected two separate lines, got {:?}", bands);
+}

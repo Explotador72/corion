@@ -107,3 +107,84 @@ fn console_output_is_kept_for_diagnostics() {
     assert!(error.contains("starting"), "logs should travel with the error: {error}");
     assert!(error.contains("after log"), "{error}");
 }
+
+// ── milestone 3b: events and timers ─────────────────────────────────
+
+#[test]
+fn a_timeout_runs_after_the_script() {
+    let source = r#"
+var card = document.querySelector('.ext-demo');
+setTimeout(function () {
+  card.innerHTML = '<span class="late">late</span>';
+  card.classList.add('updated');
+}, 0);
+"#;
+    let document = Document::from_markup(r#"<div class="widget-extension ext-demo"></div>"#).unwrap();
+    let document = script::run(source, document, canned_fetch()).expect("script");
+    let card = document.query(".ext-demo").unwrap();
+    assert_eq!(document.text_of(card), "late");
+    assert!(document.class_contains(card, "updated"));
+}
+
+#[test]
+fn an_interval_runs_and_stops_at_the_budget() {
+    let source = r#"
+var card = document.querySelector('.ext-demo');
+var ticks = 0;
+var handle = setInterval(function () {
+  ticks += 1;
+  card.textContent = 'tick ' + ticks;
+  if (ticks >= 3) { clearInterval(handle); }
+}, 100);
+"#;
+    let document = Document::from_markup(r#"<div class="widget-extension ext-demo"></div>"#).unwrap();
+    let document = script::run(source, document, canned_fetch()).expect("script");
+    let card = document.query(".ext-demo").unwrap();
+    assert_eq!(document.text_of(card), "tick 3");
+}
+
+#[test]
+fn a_click_listener_runs_on_dispatch() {
+    let source = r#"
+var card = document.querySelector('.ext-demo');
+card.addEventListener('click', function (event) {
+  event.target.classList.add('clicked');
+});
+card.dispatchEvent('click');
+"#;
+    let document = Document::from_markup(r#"<div class="widget-extension ext-demo"></div>"#).unwrap();
+    let document = script::run(source, document, canned_fetch()).expect("script");
+    let card = document.query(".ext-demo").unwrap();
+    assert!(document.class_contains(card, "clicked"));
+}
+
+#[test]
+fn events_bubble_to_the_parent() {
+    let source = r#"
+var card = document.querySelector('.ext-demo');
+var button = card.querySelector('.button');
+button.dispatchEvent('click');
+card.addEventListener('click', function () {
+  card.classList.add('bubbled');
+});
+button.dispatchEvent('click');
+"#;
+    let document = Document::from_markup(
+        r#"<div class="widget-extension ext-demo"><span class="button">go</span></div>"#,
+    )
+    .unwrap();
+    let document = script::run(source, document, canned_fetch()).expect("script");
+    let card = document.query(".ext-demo").unwrap();
+    assert!(document.class_contains(card, "bubbled"));
+}
+
+#[test]
+fn a_timer_that_throws_does_not_kill_the_engine() {
+    let source = r#"
+setTimeout(function () { throw new Error('timer boom'); }, 0);
+setTimeout(function () { document.body.setAttribute('data-after', 'yes'); }, 10);
+"#;
+    let document = Document::from_markup("<div></div>").unwrap();
+    let document = script::run(source, document, canned_fetch()).expect("script survives");
+    assert_eq!(document.attr(document.body(), "data-after").as_deref(), Some("yes"));
+}

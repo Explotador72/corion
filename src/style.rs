@@ -54,6 +54,11 @@ pub struct Style {
     pub color: Color,
     pub font_size: f32,
     pub line_height: f32,
+    /// Text properties are inheritable: these flags say whether the element set
+    /// them itself or must take the parent's value.
+    pub has_color: bool,
+    pub has_font_size: bool,
+    pub has_line_height: bool,
 }
 
 impl Default for Style {
@@ -73,6 +78,9 @@ impl Default for Style {
             color: Color::from_rgba8(232, 232, 244, 255),
             font_size: 13.0,
             line_height: 16.0,
+            has_color: false,
+            has_font_size: false,
+            has_line_height: false,
         }
     }
 }
@@ -80,6 +88,12 @@ impl Default for Style {
 /// Parse `style="..."`; returns the style and the names it did not understand.
 pub fn parse(declarations: &str) -> (Style, Vec<String>) {
     let mut style = Style::default();
+    let unknown = apply(&mut style, declarations);
+    (style, unknown)
+}
+
+/// Apply declarations on top of an existing style (stylesheets, inline overrides).
+pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
     let mut unknown = Vec::new();
 
     for declaration in declarations.split(';') {
@@ -126,13 +140,17 @@ pub fn parse(declarations: &str) -> (Style, Vec<String>) {
             "color" => {
                 if let Some(color) = color_of(value) {
                     style.color = color;
+                    style.has_color = true;
                 } else {
                     unknown.push(format!("{name}:{value}"));
                 }
             }
             "font-size" => {
                 style.font_size = px(value).unwrap_or(style.font_size);
-                style.line_height = (style.font_size * 1.25).round();
+                style.has_font_size = true;
+                if !style.has_line_height {
+                    style.line_height = (style.font_size * 1.25).round();
+                }
             }
             "line-height" => {
                 style.line_height = if let Some(number) = value.parse::<f32>().ok() {
@@ -140,15 +158,80 @@ pub fn parse(declarations: &str) -> (Style, Vec<String>) {
                 } else {
                     px(value).unwrap_or(style.line_height)
                 };
+                style.has_line_height = true;
             }
             _ => unknown.push(name),
         }
     }
 
-    (style, unknown)
+    unknown
 }
 
 impl Style {
+    /// Copy the properties `from` actually declares over this style.
+    pub fn overlay(&mut self, from: &Style) {
+        if from.has_color {
+            self.color = from.color;
+            self.has_color = true;
+        }
+        if from.has_font_size {
+            self.font_size = from.font_size;
+            self.has_font_size = true;
+        }
+        if from.has_line_height {
+            self.line_height = from.line_height;
+            self.has_line_height = true;
+        }
+        if from.background.alpha() > 0.0 {
+            self.background = from.background;
+        }
+        if from.radius > 0.0 {
+            self.radius = from.radius;
+        }
+        if from.gap > 0.0 {
+            self.gap = from.gap;
+        }
+        if from.width != Length::Auto {
+            self.width = from.width;
+        }
+        if from.height != Length::Auto {
+            self.height = from.height;
+        }
+        if from.padding != [0.0; 4] {
+            self.padding = from.padding;
+        }
+        if from.margin != [0.0; 4] {
+            self.margin = from.margin;
+        }
+        if from.justify != Align::Start {
+            self.justify = from.justify;
+        }
+        if from.align != Align::Stretch {
+            self.align = from.align;
+        }
+        if from.direction != Direction::Row {
+            self.direction = from.direction;
+        }
+        if from.display != Display::Block {
+            self.display = from.display;
+        }
+    }
+
+    /// Take the parent's text properties where this element set none of its own.
+    /// Line height is not inherited as a pixel value: the parent's `line-height:
+    /// normal` means "recompute from my own font size", which is what CSS does.
+    pub fn inherit_text_from(&mut self, parent: &Style) {
+        if !self.has_color {
+            self.color = parent.color;
+        }
+        if !self.has_font_size {
+            self.font_size = parent.font_size;
+        }
+        if !self.has_line_height {
+            self.line_height = (self.font_size * 1.25).round();
+        }
+    }
+
     pub fn text_style(&self) -> TextStyle {
         TextStyle {
             font_size: self.font_size,
