@@ -243,7 +243,7 @@ pub struct Style {
     /// Custom properties, inherited like text colour.
     pub vars: std::collections::HashMap<String, String>,
     pub position: Option<Position>,
-    pub inset: [Option<f32>; 4],
+    pub inset: [Option<Length>; 4],
     /// Text properties are inheritable: these flags say whether the element set
     /// them itself or must take the parent's value.
     pub has_width: bool,
@@ -564,9 +564,9 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
             }
             "inset" => {
-                let values: Vec<f32> = value
+                let values: Vec<Length> = value
                     .split_whitespace()
-                    .filter_map(px)
+                    .map(|part| length(part))
                     .collect();
                 match values.len() {
                     1 => style.inset = [Some(values[0]); 4],
@@ -583,10 +583,10 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     _ => {}
                 }
             }
-            "top" => style.inset[0] = px(value),
-            "right" => style.inset[1] = px(value),
-            "bottom" => style.inset[2] = px(value),
-            "left" => style.inset[3] = px(value),
+            "top" => style.inset[0] = Some(length(value)),
+            "right" => style.inset[1] = Some(length(value)),
+            "bottom" => style.inset[2] = Some(length(value)),
+            "left" => style.inset[3] = Some(length(value)),
             "z-index" => style.z_index = value.parse().unwrap_or(0),
             "aspect-ratio" => {
                 if let Some((width, height)) = value.split_once('/') {

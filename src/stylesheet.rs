@@ -191,32 +191,34 @@ impl Stylesheet {
 
         while let Some(open) = rest.find('{') {
             let selector_text = &rest[..open];
-            let Some(close) = rest[open..].find('}') else {
-                sheet.unsupported.push(selector_text.trim().to_string());
-                break;
-            };
-            let declarations = &rest[open + 1..open + close];
-            rest = &rest[open + close + 1..];
 
-            // At-rules (@media, @supports, @font-face, @keyframes) are skipped whole,
-            // with their nested braces, instead of being read as broken rules.
+            // An at-rule block is measured with its braces balanced, then skipped whole.
             if selector_text.trim_start().starts_with('@') {
-                let mut rest_chars = rest.chars();
                 let mut depth = 0i32;
-                while let Some(character) = rest_chars.next() {
+                let mut end = rest.len();
+                for (offset, character) in rest[open..].char_indices() {
                     match character {
                         '{' => depth += 1,
                         '}' => {
                             depth -= 1;
-                            if depth <= 0 {
+                            if depth == 0 {
+                                end = open + offset + 1;
                                 break;
                             }
                         }
                         _ => {}
                     }
                 }
+                rest = &rest[end.min(rest.len())..];
                 continue;
             }
+
+            let Some(close) = rest[open..].find('}') else {
+                sheet.unsupported.push(selector_text.trim().to_string());
+                break;
+            };
+            let declarations = &rest[open + 1..open + close];
+            rest = &rest[open + close + 1..];
 
             for selector in selector_text.split(',') {
                 let selector = selector.trim();

@@ -646,7 +646,19 @@ fn build_node(
     }
 
     if std::env::var_os("CORION_TRACE").is_some() && node.attr("class").map(|c| c.contains("hero")).unwrap_or(false) {
-        let taffy_style = to_taffy(&effective);
+        if std::env::var_os("CORION_TRACE").is_some()
+        && node.attr("class").map(|c| c.contains("compass__")).unwrap_or(false)
+    {
+        eprintln!(
+            "corion: {} width={:?} height={:?} inset={:?} pos={:?}",
+            node.attr("class").unwrap_or(""),
+            effective.width,
+            effective.height,
+            effective.inset,
+            effective.position
+        );
+    }
+    let taffy_style = to_taffy(&effective);
         eprintln!(
             "corion: hero display={:?} columns={} rows={} auto_flow={:?}",
             effective.display,
@@ -661,6 +673,18 @@ fn build_node(
             index,
             node.tag,
             node.attr("class")
+        );
+    }
+    if std::env::var_os("CORION_TRACE").is_some()
+        && node.attr("class").map(|c| c.contains("compass__")).unwrap_or(false)
+    {
+        eprintln!(
+            "corion: {} width={:?} height={:?} inset={:?} pos={:?}",
+            node.attr("class").unwrap_or(""),
+            effective.width,
+            effective.height,
+            effective.inset,
+            effective.position
         );
     }
     let taffy_style = to_taffy(&effective);
@@ -870,12 +894,18 @@ fn dimension_or_auto(length: Length) -> Dimension {
     dimension_in(length, VIEWPORT.with(|cell| cell.get()))
 }
 
-fn inset(value: Option<f32>) -> LengthPercentageAuto {
+fn inset(value: Option<Length>) -> LengthPercentageAuto {
     match value {
-        Some(pixels) => LengthPercentageAuto::length(pixels),
-        None => LengthPercentageAuto::auto(),
+        None | Some(Length::Auto) => LengthPercentageAuto::auto(),
+        Some(Length::Px(pixels)) => LengthPercentageAuto::length(pixels),
+        Some(Length::Percent(percent)) => LengthPercentageAuto::percent(percent / 100.0),
+        Some(other) => {
+            let viewport = VIEWPORT.with(|cell| cell.get());
+            LengthPercentageAuto::length(length_px(other, viewport.0))
+        }
     }
 }
+
 
 fn track(value: &Track) -> GridTemplateComponent<String> {
     let single = |min: MinTrackSizingFunction, max: MaxTrackSizingFunction| {
