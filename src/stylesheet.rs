@@ -5,7 +5,7 @@
 //! counted the way a reader expects (id beats class beats tag), inline always
 //! wins, and anything else is reported instead of silently ignored.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::dom::Node;
 use crate::style::{self, Style};
@@ -20,6 +20,7 @@ pub struct NodeFacts {
     /// Position among its element siblings, for `:first-child` and friends.
     pub index: usize,
     pub siblings: usize,
+    pub attrs: HashMap<String, String>,
 }
 
 impl NodeFacts {
@@ -30,6 +31,7 @@ impl NodeFacts {
             id: node.attr("id").map(|value| value.to_string()),
             index: 0,
             siblings: 1,
+            attrs: node.attrs.iter().cloned().collect(),
         }
     }
 
@@ -51,6 +53,28 @@ impl NodeFacts {
                 return false;
             }
         }
+
+        // Attribute conditions on top of tag/class/id: input[type="checkbox"].
+        let mut body = body.to_string();
+        while let Some(open) = body.find('[') {
+            let Some(close) = body[open..].find(']').map(|offset| open + offset) else { break };
+            let condition = body[open + 1..close].trim().to_string();
+            body.replace_range(open..=close, "");
+            match condition.split_once('=') {
+                Some((name, value)) => {
+                    let value = value.trim().trim_matches('"').trim_matches('\'').to_string();
+                    if self.attrs.get(&name.trim().to_ascii_lowercase()) != Some(&value) {
+                        return false;
+                    }
+                }
+                None => {
+                    if !self.attrs.contains_key(&condition.to_ascii_lowercase()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        let body = body.as_str();
 
         if body.is_empty() {
             return true;

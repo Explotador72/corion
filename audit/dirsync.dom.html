@@ -1,0 +1,323 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>.ds-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--bg-secondary, rgba(255, 255, 255, 0.03));
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+  font-size: 12px;
+  line-height: 1.45;
+  box-sizing: border-box;
+  /* min-height y no height: asi la carta ocupa toda la celda de la rejilla pero
+     sigue creciendo si el contenido no cabe, y el scroll del core sigue funcionando. */
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.ds-card:hover { border-color: var(--accent, #4a9eff); }
+
+/* El cuerpo toma el alto sobrante para que la fila de botones pueda anclarse abajo. */
+.ds-body { display: flex; flex-direction: column; gap: 5px; flex: 1 1 auto; min-height: 0; }
+
+.ds-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.ds-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ds-b-ok { background: rgba(46, 160, 67, 0.18); color: #4cc76a; }
+.ds-b-sync { background: rgba(210, 153, 34, 0.18); color: #e3b341; }
+.ds-b-off { background: rgba(139, 148, 158, 0.18); color: #9aa4b2; }
+.ds-b-error { background: rgba(218, 54, 51, 0.18); color: #f0736f; }
+.ds-b-conflict { background: rgba(219, 109, 40, 0.22); color: #ff8c42; }
+.ds-b-na { background: rgba(139, 148, 158, 0.12); color: #8b949e; }
+
+.ds-msg { color: var(--text-secondary, #9aa4b2); font-size: 11px; }
+
+.ds-path {
+  font-family: ui-monospace, &quot;Cascadia Code&quot;, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--text-secondary, #9aa4b2);
+  /* La ruta cede el ancho y se recorta: con break-all crecia en vertical y empujaba
+     los botones fuera de la tarjeta cuando la celda era estrecha. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-dev { font-size: 11px; color: var(--text-secondary, #9aa4b2); flex: 0 0 auto; white-space: nowrap; }
+
+/* El orden lo fija flexbox y no el DOM: la fila de botones se pinta antes, pero va
+   justo debajo del badge. Badge, botones, directorio y dispositivos. */
+.ds-head { order: 0; }
+.ds-actions { order: 1; }
+/* Ruta y dispositivos en la misma fila: apilados no cabian en una celda de rejilla. */
+.ds-info { order: 2; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+/* Errores y progreso se quedan al final: son estado puntual, no el estado principal. */
+.ds-errors { order: 3; }
+.ds-progress { order: 4; }
+
+.ds-actions { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+
+.ds-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: var(--text-primary, #e6edf3);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ds-btn:hover { background: rgba(255, 255, 255, 0.06); }
+.ds-btn-primary { border-color: var(--accent, #4a9eff); color: var(--accent, #4a9eff); }
+.ds-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.ds-btn-icon svg { display: block; }
+
+.ds-conflicts {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(219, 109, 40, 0.10);
+  border: 1px solid rgba(219, 109, 40, 0.28);
+}
+.ds-conflicts-h {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ff8c42;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+.ds-conflict-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 10.5px; }
+.ds-c-path {
+  font-family: ui-monospace, &quot;Cascadia Code&quot;, Consolas, monospace;
+  color: #ffb37a;
+  /* La ruta cede el ancho: con break-all se partia en una letra por linea. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-c-meta { color: var(--text-secondary, #9aa4b2); white-space: nowrap; flex: 0 0 auto; }
+.ds-conflicts-more { font-size: 10px; color: #ff8c42; margin-top: 3px; }
+
+.ds-errors {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(218, 54, 51, 0.10);
+  border: 1px solid rgba(218, 54, 51, 0.28);
+}
+.ds-err {
+  font-size: 10.5px;
+  color: #f0736f;
+  font-family: ui-monospace, &quot;Cascadia Code&quot;, Consolas, monospace;
+  word-break: break-all;
+}
+
+.ds-progress { margin-top: 4px; }
+.ds-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.ds-bar-fill {
+  height: 100%;
+  background: var(--accent, #4a9eff);
+  transition: width 0.25s ease;
+}
+.ds-progress-msg { font-size: 10px; color: var(--text-secondary, #9aa4b2); margin-top: 3px; }
+
+/* --- Aviso de conflictos --- */
+.ds-alert {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(219, 109, 40, 0.14);
+  border: 1px solid rgba(219, 109, 40, 0.4);
+}
+.ds-alert-h {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ff8c42;
+  letter-spacing: 0.04em;
+}
+.ds-alert-h.ds-alert-ok { color: #4cc76a; }
+.ds-alert-p {
+  font-size: 10.5px;
+  color: var(--text-secondary, #9aa4b2);
+  margin-top: 2px;
+}
+
+/* --- Historial de conflictos apartados --- */
+.ds-hist {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed var(--border, rgba(255, 255, 255, 0.12));
+}
+.ds-hist-h {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary, #9aa4b2);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+.ds-hist-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10.5px;
+  padding: 2px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+.ds-hist-path {
+  font-family: ui-monospace, &quot;Cascadia Code&quot;, Consolas, monospace;
+  color: #ffb37a;
+  word-break: break-all;
+}
+.ds-hist-meta {
+  color: var(--text-secondary, #9aa4b2);
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+/* --- Panel del menu (hooks open_panel / rescan) --- */
+.ds-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  min-width: 380px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ds-p-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ds-p-msg { color: var(--text-secondary, #9aa4b2); font-size: 12px; }
+
+.ds-p-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.07));
+}
+.ds-p-row { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.ds-p-label {
+  color: var(--text-secondary, #9aa4b2);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.ds-p-value {
+  font-family: ui-monospace, &quot;Cascadia Code&quot;, Consolas, monospace;
+  font-size: 11.5px;
+  text-align: right;
+  word-break: break-all;
+}
+
+.ds-p-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.ds-p-btn {
+  padding: 6px 13px;
+  border-radius: 7px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: transparent;
+  color: var(--text-primary, #e6edf3);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ds-p-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.ds-p-btn:disabled { opacity: 0.55; cursor: default; }
+.ds-p-primary { border-color: var(--accent, #4a9eff); color: var(--accent, #4a9eff); }
+.ds-p-copy {
+  align-self: flex-start;
+  padding: 4px 11px;
+  border-radius: 6px;
+  border: 1px dashed var(--border, rgba(255, 255, 255, 0.18));
+  background: transparent;
+  color: var(--text-secondary, #9aa4b2);
+  font-size: 11px;
+  cursor: pointer;
+}
+.ds-p-copy:hover { color: var(--accent, #4a9eff); border-color: var(--accent, #4a9eff); }
+
+/* --- Web de Syncthing embebida en el overlay del menu ---
+   El panel del core es estrecho por defecto (max-width 900px, min-width 480px). La
+   clase se anade desde el hook y se quita al cerrar el overlay, asi que el resto de
+   paneles del core no se ven afectados. */
+#result-panel.ds-big {
+  width: 94vw;
+  max-width: 94vw;
+  height: 88vh;
+  max-height: 88vh;
+}
+#result-panel.ds-big #result-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+/* Con la web metida el body pasa a columna: el iframe se come el alto que sobra y el
+   pie de estado se queda abajo, visible. Sin esto el wrap al 100% empuja el pie fuera. */
+#result-panel.ds-big #result-panel-body.ds-has-frame {
+  display: flex;
+  flex-direction: column;
+}
+.ds-frame-wrap {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.ds-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  border: 0;
+  display: block;
+  background: #fff;
+}
+.ds-frame-status {
+  width: 100%;
+  padding: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-secondary, #9aa4b2);
+}
+.ds-frame-err { color: #f0736f; }
+.ds-frame-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  font-size: 11px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  background: rgba(0, 0, 0, 0.25);
+}
+.ds-frame-note { color: var(--text-secondary, #9aa4b2); }
+.ds-frame-link { color: var(--accent, #4a9eff); text-decoration: none; white-space: nowrap; }
+.ds-frame-link:hover { text-decoration: underline; }</style><div class="widget-extension ext-dirsync" data-ext-id="dirsync" data-widget-id="dirsync"><div class="widget-inner"><div class="widget-header"><span class="widget-title">dirsync</span></div><div class="widget-body"><div class="cf-loading">loading</div></div></div></div></body></body></html>

@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>.ext-glb_convex_hull .gc-wrap{display:flex;flex-direction:column;gap:10px}
+.ext-glb_convex_hull .gc-drop{border:2px dashed #3a3a3a;border-radius:12px;padding:22px;text-align:center;cursor:pointer;background:#111}
+.ext-glb_convex_hull .gc-drop:hover{border-color:#5a5a5a;background:#161616}
+.ext-glb_convex_hull .gc-icon{font-size:28px;opacity:.7}
+.ext-glb_convex_hull .gc-main{font-weight:600;margin-top:4px}
+.ext-glb_convex_hull .gc-sub{font-size:12px;opacity:.6}
+.ext-glb_convex_hull .gc-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto}
+.ext-glb_convex_hull .gc-card{background:#1a1a1a;border:1px solid #2a2a2a;border-radius:10px;padding:10px}
+.ext-glb_convex_hull .gc-row{display:flex;justify-content:space-between;gap:8px}
+.ext-glb_convex_hull .gc-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.ext-glb_convex_hull .gc-badge{font-size:11px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.ext-glb_convex_hull .gc-badge.wait{background:#333;color:#aaa}
+.ext-glb_convex_hull .gc-badge.ok{background:#0a4;color:#fff}
+.ext-glb_convex_hull .gc-badge.err{background:#a00;color:#fff}
+.ext-glb_convex_hull .gc-meta{font-size:11px;opacity:.5}
+.ext-glb_convex_hull .gc-det{margin-top:6px;font-size:12px}
+.ext-glb_convex_hull .gc-fail{color:#f55}
+.ext-glb_convex_hull .gc-ok{color:#aaa}
+.ext-glb_convex_hull .gc-bar{display:flex;gap:8px}
+.ext-glb_convex_hull .gc-btn{flex:1;padding:8px 12px;border-radius:8px;border:1px solid #333;background:#222;color:#ddd;cursor:pointer}
+.ext-glb_convex_hull .gc-btn:disabled{opacity:.4;cursor:default}
+.ext-glb_convex_hull .gc-btn.gc-hot{background:#0a4;color:#fff;border-color:#0a4}
+.ext-glb_convex_hull .gc-btn.gc-plain{background:#1e1e1e}
+.ext-glb_convex_hull .gc-dirlabel{font-size:11px;opacity:.6;word-break:break-all}
+.ext-glb_convex_hull .gc-input{width:100%;padding:8px;border-radius:8px;border:1px solid #333;background:#111;color:#ddd}
+.ext-glb_convex_hull .gc-row{margin-top:6px}
+.ext-glb_convex_hull .gc-overlay{position:absolute;inset:0;background:rgba(0,0,0,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;gap:8px;opacity:0;pointer-events:none;transition:.15s}
+.ext-glb_convex_hull .gc-overlay.on{opacity:1;pointer-events:auto}
+.ext-glb_convex_hull .gc-err{font-size:11px;color:#f55;min-height:14px}
+.ext-glb_convex_hull .gc-errline{margin-top:4px}
+.ext-glb_convex_hull .gc-toast{margin-left:8px;font-size:11px}
+.ext-glb_convex_hull .gc-toast.ok{color:#0f0}</style><div class="widget-extension ext-glb_convex_hull" data-ext-id="glb_convex_hull" data-widget-id="glb_convex_hull"><div class="widget-inner"><div class="widget-header"><span class="widget-title">glb_convex_hull</span></div><div class="widget-body" data-ready="1"><div class="gc-wrap"><div class="gc-drop" tabindex="0"><div class="gc-icon">⬢</div><div class="gc-main">Suelta GLB/GLTF/OBJ aquí</div><div class="gc-sub">o clic para seleccionar (.glb, .gltf, .obj)</div><div class="gc-err"></div></div><div class="gc-list"></div><div class="gc-bar"><button class="gc-btn" disabled="" id="gc-save">💾 Guardar OBJ hull</button><button class="gc-btn gc-plain" id="gc-dir">📁 Carpeta</button></div><div class="gc-dirlabel" id="gc-dirlabel"></div><div hidden="" id="gc-dirpanel"><input class="gc-input" id="gc-dirinput" placeholder="C:\Users\...\Downloads"><div class="gc-row"><button class="gc-btn gc-plain" id="gc-dirdef">Downloads</button><button class="gc-btn gc-hot" id="gc-dirsave">Guardar</button></div><div class="gc-err" id="gc-direrr"></div></div></div><input accept=".glb,.gltf,.obj" id="gc-file" multiple="" style="display:none" type="file"><div class="gc-overlay">Suelta GLB<span>+</span></div></div></div></div></body></body></html>

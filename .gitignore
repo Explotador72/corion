@@ -1,4 +1,7 @@
 /target
-demo.png
 *.png
-!docs/*.png
+/audit
+/ref
+/diff
+/chrome-ref
+/chrome-decode

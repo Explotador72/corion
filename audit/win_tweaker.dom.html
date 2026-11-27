@@ -1,0 +1,187 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>/* Win Tweaker — CoreFrame extension styles */
+
+.wt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(0,212,255,.1);
+  margin-bottom: 8px;
+}
+
+.wt-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-cyan, #00d4ff);
+}
+
+.wt-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.wt-admin-warn {
+  background: rgba(255,80,80,.12);
+  border: 1px solid rgba(255,80,80,.3);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #ff6b6b;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.wt-status {
+  font-size: 11px;
+  color: var(--text-secondary, #7a8ba8);
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.wt-btn {
+  background: rgba(0,212,255,.1);
+  border: 1px solid rgba(0,212,255,.2);
+  color: var(--text-primary, #c8d6e5);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all .15s;
+}
+
+.wt-btn:hover {
+  background: rgba(0,212,255,.2);
+  border-color: rgba(0,212,255,.4);
+}
+
+.wt-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.wt-btn-sm {
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.wt-btn-accent {
+  background: rgba(0,212,255,.15);
+  border-color: rgba(0,212,255,.3);
+  color: #00d4ff;
+}
+
+.wt-btn-apply {
+  background: rgba(0,200,100,.1);
+  border-color: rgba(0,200,100,.25);
+  color: #50c878;
+}
+
+.wt-btn-apply:hover {
+  background: rgba(0,200,100,.2);
+}
+
+.wt-btn-revert {
+  background: rgba(255,165,0,.08);
+  border-color: rgba(255,165,0,.2);
+  color: #ffa500;
+}
+
+.wt-btn-revert:hover {
+  background: rgba(255,165,0,.15);
+}
+
+.wt-section {
+  margin-bottom: 10px;
+}
+
+.wt-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(0,212,255,.05);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #c8d6e5);
+  cursor: pointer;
+  user-select: none;
+}
+
+.wt-section-header:hover {
+  background: rgba(0,212,255,.1);
+}
+
+.wt-section-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.wt-section-count {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--text-secondary, #7a8ba8);
+  font-weight: 400;
+}
+
+.wt-section-list {
+  padding: 4px 0;
+}
+
+.wt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(255,255,255,.03);
+}
+
+.wt-row:last-child {
+  border-bottom: none;
+}
+
+.wt-row:hover {
+  background: rgba(255,255,255,.02);
+}
+
+.wt-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.wt-row-name {
+  font-size: 11px;
+  color: var(--text-primary, #c8d6e5);
+  font-weight: 500;
+}
+
+.wt-row-desc {
+  font-size: 10px;
+  color: var(--text-secondary, #7a8ba8);
+  margin-top: 1px;
+  line-height: 1.3;
+}
+
+.wt-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.wt-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.wt-on {
+  background: #50c878;
+  box-shadow: 0 0 4px rgba(80,200,120,.5);
+}
+
+.wt-off {
+  background: rgba(255,255,255,.15);
+}</style><div class="widget-extension ext-win_tweaker" data-ext-id="win_tweaker" data-widget-id="win_tweaker"><div class="widget-inner"><div class="widget-header"><span class="widget-title">win_tweaker</span></div><div class="widget-body" data-wtready="1"><div class="wt-header"><div class="wt-title">Win Tweaker</div><div class="wt-actions"><button class="wt-btn wt-btn-sm" id="wt-refresh" title="Refresh status">Refresh</button><button class="wt-btn wt-btn-sm wt-btn-accent" id="wt-restore" title="Create system restore point">Restore Point</button></div></div><div class="wt-admin-warn" id="wt-admin-warn" style="display:none">Run CoreFrame as Administrator to apply tweaks.</div><div class="wt-status" id="wt-status">Error loading status</div><div class="wt-cats" id="wt-cats"></div></div></div></div></body></body></html>

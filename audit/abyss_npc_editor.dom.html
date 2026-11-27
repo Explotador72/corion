@@ -1,0 +1,519 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>/* El alto lo manda la tarjeta. Un `min-height` fijo aqui empujaba el cuerpo fuera de
+   una tarjeta de una fila (27 px de cabecera + 90 + padding = 134 en 127) y el host
+   recortaba la mitad del resumen. */
+.ext-abyss_npc_editor .widget-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* La tarjeta es un botón y nada más: el resumen se comía el alto de una tarjeta de una
+   columna y salía cortado. El botón llena lo que el host le dé. */
+.ext-npc-mini {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.25;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.ext-npc-mini button {
+  cursor: pointer;
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  background: rgba(0, 212, 255, 0.12);
+  border: 1px solid rgba(0, 212, 255, 0.35);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* Panel layout: 3 panes */
+.ext-npc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 60vh;
+  flex: none;
+  height: 72vh;
+  max-height: 74vh;
+  width: 860px;
+  max-width: 92vw;
+}
+
+.ext-npc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ext-npc-toolbar .spacer { flex: 1; }
+
+.ext-npc-btn {
+  cursor: pointer;
+  border: 1px solid rgba(0, 212, 255, 0.35);
+  background: rgba(0, 212, 255, 0.1);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.ext-npc-btn.save.dirty {
+  border-color: var(--accent-green);
+  box-shadow: 0 0 8px rgba(0, 255, 136, 0.35);
+}
+
+/* Which of the two side lists are on screen. Each one hides on its own. */
+.ext-npc-toggles {
+  display: flex;
+  gap: 4px;
+}
+
+.ext-npc-toggle {
+  cursor: pointer;
+  font-size: 11px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  opacity: 0.6;
+}
+
+.ext-npc-toggle.on {
+  border-color: rgba(0, 212, 255, 0.5);
+  background: rgba(0, 212, 255, 0.16);
+  opacity: 1;
+}
+
+.ext-npc-cols {
+  display: grid;
+  grid-template-columns: 200px 200px 1fr;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+
+.ext-npc-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ext-npc-col h4 {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ext-npc-col h4 button {
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.ext-npc-grid {
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* Sin esto, la rejilla reparte el alto sobrante entre las filas (align-content
+     por defecto es stretch) y cada tarjeta queda separada por un hueco enorme.
+     El aire sobrante se queda al final de la lista, que es lo que se espera. */
+  align-content: start;
+}
+
+.ext-npc-card {
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.ext-npc-card.sel {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 8px rgba(0, 212, 255, 0.3);
+}
+
+.ext-npc-card small { opacity: 0.65; }
+
+/* Retrato del NPC seleccionado, al pie de la columna. La caja mantiene la
+   proporcion 3:4 del hueco del cuadro de dialogo (102x136) para que se vea lo
+   mismo que se vera en el juego, sin deformar la imagen. */
+.ext-npc-face {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.ext-npc-face-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.ext-npc-face-head small {
+  opacity: 0.6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ext-npc-face-img {
+  width: 102px;
+  height: 136px;
+  align-self: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ext-npc-face-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ext-npc-face-img.empty::after {
+  content: 'sin retrato';
+  font-size: 11px;
+  opacity: 0.45;
+}
+
+.ext-npc-face-img.missing::after {
+  content: 'no se encuentra';
+  font-size: 11px;
+  color: #ff9a9a;
+}
+
+.ext-npc-face select {
+  width: 100%;
+  font-size: 11px;
+}
+
+.ext-npc-face-find {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.ext-npc-face-find::placeholder {
+  color: var(--text-primary);
+  opacity: 0.45;
+}
+
+.ext-npc-face-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ext-npc-face-foot small {
+  opacity: 0.55;
+  font-size: 11px;
+}
+
+/* Tarjeta + boton de borrar superpuesto. El boton no ocupa sitio: va absoluto
+   encima de la tarjeta, a la derecha, y solo se ve al pasar por encima (o al
+   llegar con el teclado). Al estar oculto tampoco intercepta clics. */
+.ext-npc-item {
+  position: relative;
+}
+
+.ext-npc-item .ext-npc-card {
+  width: 100%;
+}
+
+.ext-npc-del {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 14, 18, 0.85);
+  color: var(--text-primary);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.ext-npc-item:hover .ext-npc-del,
+.ext-npc-item:focus-within .ext-npc-del {
+  opacity: 0.75;
+  pointer-events: auto;
+}
+
+.ext-npc-del:hover,
+.ext-npc-del:focus {
+  opacity: 1;
+  border-color: #e05656;
+  color: #ff9a9a;
+}
+
+/* WhatsApp area */
+.ext-npc-chat {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(11, 20, 26, 0.6);
+  min-height: 0;
+}
+
+.ext-npc-bubble {
+  max-width: 78%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  position: relative;
+}
+
+.ext-npc-bubble.left {
+  align-self: flex-start;
+  background: #1f2c34;
+  border-top-left-radius: 2px;
+}
+
+.ext-npc-bubble.right {
+  align-self: flex-end;
+  background: #005c4b;
+  border-top-right-radius: 2px;
+}
+
+.ext-npc-bubble.center {
+  align-self: center;
+  background: rgba(255, 187, 0, 0.14);
+  border: 1px dashed rgba(255, 187, 0, 0.6);
+  max-width: 92%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ext-npc-bubble .who {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+.ext-npc-bubble .mid {
+  font-size: 10px;
+  opacity: 0.55;
+  margin-top: 4px;
+}
+
+.ext-npc-bubble .ops {
+  margin-top: 6px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ext-npc-bubble .ops button {
+  cursor: pointer;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.ext-npc-addbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ext-npc-addbar button {
+  flex: 1;
+  cursor: pointer;
+  font-size: 16px;
+  border-radius: 8px;
+  padding: 8px;
+  border: 1px solid rgba(0, 212, 255, 0.35);
+  background: rgba(0, 212, 255, 0.08);
+  color: var(--text-primary);
+}
+
+/* Scene lines (actions and events) are not said by anyone: amber marks the group. */
+.ext-npc-addbar button.scene {
+  border-color: rgba(255, 187, 0, 0.45);
+  background: rgba(255, 187, 0, 0.1);
+}
+
+/* Chooser + forms */
+.ext-npc-overlay {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ext-npc-overlay input,
+.ext-npc-overlay textarea {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.ext-npc-overlay .row {
+  display: flex;
+  gap: 6px;
+}
+
+/* Event lines: the function list and its arguments come from npc_events.gd. */
+.ext-npc-bubble.event {
+  background: rgba(255, 187, 0, 0.18);
+  border-style: solid;
+  border-color: rgba(255, 187, 0, 0.75);
+}
+
+.ext-npc-overlay select {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.ext-npc-overlay .ext-npc-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ext-npc-event-help {
+  font-size: 11px;
+  opacity: 0.8;
+  line-height: 1.3;
+}
+
+.ext-npc-params {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ext-npc-param {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.ext-npc-param small {
+  opacity: 0.6;
+}
+
+.ext-npc-param input[type=&quot;checkbox&quot;] {
+  align-self: flex-start;
+  width: auto;
+}
+
+.ext-npc-lettertext {
+  flex: 1;
+  min-height: 120px;
+  width: 100%;
+  resize: none;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+}
+
+.ext-npc-lettertext:disabled {
+  opacity: 0.5;
+}
+
+/* Ajustes de la conversacion elegida: disparador, una vez y condicion. */
+.ext-npc-conv-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 4px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+}
+
+.ext-npc-conv-set label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ext-npc-conv-set select {
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.ext-npc-conv-set input[type=&quot;checkbox&quot;] {
+  margin: 0;
+}
+
+.ext-npc-note {
+  opacity: 0.7;
+  font-style: italic;
+}</style><div class="widget-extension ext-abyss_npc_editor" data-ext-id="abyss_npc_editor" data-widget-id="abyss_npc_editor"><div class="widget-inner"><div class="widget-header"><span class="widget-title">abyss_npc_editor</span></div><div class="widget-body"><div class="ext-npc-mini"><button id="ext-npc-open" title="Abrir editor NPC">Abrir editor</button></div></div></div></div></body></body></html>

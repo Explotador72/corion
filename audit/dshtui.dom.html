@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>﻿/* dshtui kiosk: the card is a flex column that fills its grid cell, so the
+   terminal always matches the card exactly â€” no JS pixel math. */
+
+/* Borderless kiosk: strip host chrome on our card only. */
+.widget-extension.ext-dshtui {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  backdrop-filter: none;
+  display: flex;
+  flex-direction: column;
+  /* The host isolates off-screen cards with content-visibility:auto and
+     assumes a 240px intrinsic size. For a live canvas terminal that means
+     skipped paint and bogus measurements (frozen/overlapping rows). Opt out. */
+  content-visibility: visible;
+  contain: none;
+}
+.widget-extension.ext-dshtui::before { content: none; }
+.widget-extension.ext-dshtui &gt; .widget-header { display: none; }
+.widget-extension.ext-dshtui .widget-body {
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.oc2-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #0a0a0a;
+}
+.oc2-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px;
+  font-size: 12px; opacity: .85; color: #999; flex: none; }
+.oc2-dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
+.oc2-dot.on { background: #3fb950; }
+.oc2-dot.off { background: #d29922; }
+.oc2-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc2-restart { border: 0; background: transparent; cursor: pointer; font-size: 14px; color: #999; }
+.oc2-gear { border: 0; background: transparent; cursor: pointer; font-size: 14px; color: #999; }
+.oc2-menu { position: absolute; top: 30px; right: 8px; z-index: 5; background: #141414;
+  border: 1px solid #333; border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #ccc; }
+.oc2-menu-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.oc2-menu-row span { flex: 1; }
+.oc2-font-val { min-width: 38px; text-align: center; color: #fff; }
+.oc2-menu button { background: #222; color: #ddd; border: 1px solid #444;
+  border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+.oc2-menu button:hover { background: #333; }
+
+/* Flex child, not height:100%: the terminal takes exactly the leftover space
+   after the bar, so it can never overflow the card when it is compacted. */
+.oc2-term {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.oc2-term .xterm {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+}</style><div class="widget-extension ext-dshtui" data-ext-id="dshtui" data-widget-id="dshtui"><div class="widget-inner"><div class="widget-header"><span class="widget-title">dshtui</span></div><div class="widget-body"><div class="oc2-wrap"><div class="oc2-bar"><span class="oc2-dot"></span><span class="oc2-text">cargando terminalâ€¦</span><button class="oc2-gear" title="ConfiguraciÃ³n" type="button">âš™</button><button class="oc2-restart" title="Reiniciar dsh" type="button">â†»</button></div><div class="oc2-menu" style="display:none"><div class="oc2-menu-row"><span>TamaÃ±o texto</span></div><div class="oc2-menu-row"><button class="oc2-font-dec" title="Reducir" type="button">Aâˆ’</button><span class="oc2-font-val"></span><button class="oc2-font-inc" title="Aumentar" type="button">A+</button></div><div class="oc2-menu-row"><button class="oc2-font-reset" title="Volver al tamaÃ±o de dsh" type="button">Restablecer</button></div></div><div class="oc2-term"></div></div></div></div></div></body></body></html>

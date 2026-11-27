@@ -1,0 +1,356 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>/* crypto_vault: the card is one column — search on top, a list that scrolls inside
+   whatever height the card has, and nothing else competing for the room. */
+
+.ext-crypto_vault {
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.ext-crypto_vault .widget-body {
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 6px;
+}
+
+.cv-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.cv-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.cv-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.cv-dot-green { background: #00e676; box-shadow: 0 0 4px #00e67688; }
+.cv-dot-yellow { background: #ffab40; box-shadow: 0 0 4px #ffab4088; }
+.cv-dot-blue { background: #40c4ff; box-shadow: 0 0 4px #40c4ff88; }
+.cv-dot-red { background: #ff5252; box-shadow: 0 0 4px #ff525288; }
+
+.cv-search {
+  flex: 1;
+  min-width: 40px;
+  padding: 4px 7px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  outline: none;
+}
+
+.cv-search:focus { border-color: var(--accent-cyan); }
+
+.cv-btn {
+  padding: 4px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.cv-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.cv-btn:disabled { opacity: .4; cursor: default; }
+
+.cv-btn-primary {
+  background: rgba(0, 212, 255, 0.12);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.cv-btn-danger { border-color: rgba(255, 82, 82, 0.6); color: #ff5252; }
+.cv-btn-danger:hover { border-color: #ff5252; color: #ff5252; }
+
+/* Anything the extension has to say about itself, in one narrow line. */
+.cv-note {
+  display: none;
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: #ffab40;
+  line-height: 1.3;
+}
+
+.cv-note-on { display: block; }
+
+.cv-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  scrollbar-width: thin;
+}
+
+.cv-list::-webkit-scrollbar { width: 6px; }
+.cv-list::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 3px;
+}
+
+.cv-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  transition: all var(--transition-fast);
+}
+
+.cv-item:hover { border-color: var(--accent-cyan); }
+
+.cv-item-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-item-open {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--accent-cyan);
+  border: 1px solid rgba(0, 212, 255, 0.35);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+
+.cv-item-date {
+  flex: 0 0 auto;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.cv-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 12px 0;
+}
+
+/* --- dialogs --- */
+
+.cv-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cv-dialog {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  min-width: 300px;
+  max-width: 420px;
+  width: 90%;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.cv-dialog-pair { max-width: 340px; }
+
+.cv-dlg-title {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.cv-dlg-body {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cv-center { align-items: center; text-align: center; }
+
+.cv-dlg-foot {
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cv-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.cv-input {
+  padding: 5px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cv-input:focus { border-color: var(--accent-cyan); }
+
+.cv-qr {
+  display: grid;
+  gap: 1px;
+  padding: 5px;
+  background: #fff;
+  border-radius: 3px;
+}
+
+.cv-qr i {
+  display: block;
+  width: 7px;
+  height: 7px;
+}
+
+.cv-manual {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.cv-wait {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.cv-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--border-color);
+  border-top-color: var(--accent-cyan);
+  border-radius: 50%;
+  animation: cv-spin 0.8s linear infinite;
+}
+
+@keyframes cv-spin { to { transform: rotate(360deg); } }
+
+.cv-warn {
+  font-size: 10px;
+  color: #ffab40;
+  border: 1px solid rgba(255, 171, 64, 0.4);
+  border-radius: 4px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.cv-err { color: #ff5252; font-size: 10px; min-height: 12px; }
+.cv-info { color: var(--text-muted); font-size: 9px; line-height: 1.35; }
+.cv-grow { flex: 1 1 auto; text-align: left; margin-left: 8px; }
+
+/* --- editor --- */
+
+.cv-dialog-editor {
+  width: 92%;
+  max-width: 780px;
+  height: 72vh;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.cv-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.cv-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.cv-editor-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-json-status { font-size: 10px; white-space: nowrap; }
+.cv-json-ok { color: #00e676; }
+.cv-json-bad { color: #ff5252; }
+
+.cv-editor-ta {
+  flex: 1;
+  min-height: 0;
+  background: var(--bg-primary);
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  tab-size: 2;
+}
+
+.cv-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-color);
+}</style><div class="widget-extension ext-crypto_vault" data-ext-id="crypto_vault" data-widget-id="crypto_vault"><div class="widget-inner"><div class="widget-header"><span class="widget-title">crypto_vault</span></div><div class="widget-body"><div class="cv-wrap"><div class="cv-top"><span class="cv-dot" id="cv-dot"></span><input class="cv-search" id="cv-search" placeholder="Search…" spellcheck="false" type="text"><button class="cv-btn" id="cv-qr" title="Phone page and QR">QR</button><button class="cv-btn cv-btn-primary" id="cv-add" title="New .json document">+json</button></div><div class="cv-note" id="cv-note"></div><div class="cv-list" id="cv-list"></div></div></div></div></div></body></body></html>

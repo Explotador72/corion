@@ -8,10 +8,10 @@
 use std::collections::HashMap;
 
 use taffy::prelude::*;
-use taffy::LayoutOutput;
+use taffy::{GridTemplateComponent, LayoutOutput, MaxTrackSizingFunction, MinMax, MinTrackSizingFunction};
 
 use crate::dom::Node;
-use crate::style::{self, Align, Direction, Display, Length, Style};
+use crate::style::{self, Align, Direction, Display, Length, Style, Track};
 use crate::image::Resources;
 use crate::stylesheet::{self, Stylesheet};
 use crate::text::{TextEngine, TextStyle};
@@ -22,6 +22,7 @@ pub struct Layout {
     pub styles: HashMap<NodeId, Style>,
     pub texts: HashMap<NodeId, TextBox>,
     pub images: HashMap<NodeId, String>,
+    pub controls: HashMap<NodeId, Control>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
 }
@@ -35,6 +36,13 @@ pub struct TextBox {
     pub border: f32,
 }
 
+/// A form control the painter draws itself, because there is no DOM for its inside.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Control {
+    Checkbox { checked: bool },
+    Radio { checked: bool },
+}
+
 #[derive(Debug, Clone)]
 pub struct Box {
     pub x: f32,
@@ -44,6 +52,7 @@ pub struct Box {
     pub style: Style,
     pub text: Option<TextBox>,
     pub image: Option<String>,
+    pub control: Option<Control>,
 }
 
 impl Layout {
@@ -68,6 +77,7 @@ impl Layout {
             style: self.styles.get(&node).cloned().unwrap_or_default(),
             text: self.texts.get(&node).cloned(),
             image: self.images.get(&node).cloned(),
+            control: self.controls.get(&node).cloned(),
         });
         for child in self.tree.children(node).unwrap_or_default() {
             self.walk(child, x, y, out);
@@ -98,6 +108,7 @@ pub fn layout_with(
     let mut styles: HashMap<NodeId, Style> = HashMap::new();
     let mut texts: HashMap<NodeId, TextBox> = HashMap::new();
     let mut images: HashMap<NodeId, String> = HashMap::new();
+    let mut controls: HashMap<NodeId, Control> = HashMap::new();
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
     let root_style = Style::default();
@@ -106,6 +117,7 @@ pub fn layout_with(
         &mut styles,
         &mut texts,
         &mut images,
+        &mut controls,
         resources,
         node,
         &sheet,
@@ -159,6 +171,7 @@ pub fn layout_with(
         styles,
         texts,
         images,
+        controls,
         unsupported: sheet.unsupported,
     })
 }
@@ -168,6 +181,7 @@ fn build_children(
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, TextBox>,
     images: &mut HashMap<NodeId, String>,
+    controls: &mut HashMap<NodeId, Control>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -186,6 +200,7 @@ fn build_children(
             styles,
             texts,
             images,
+            controls,
             resources,
             child,
             sheet,
@@ -216,6 +231,7 @@ fn build_node(
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, TextBox>,
     images: &mut HashMap<NodeId, String>,
+    controls: &mut HashMap<NodeId, Control>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -228,6 +244,8 @@ fn build_node(
     let mut facts = stylesheet::NodeFacts::from_node(node);
     facts.index = index;
     facts.siblings = siblings;
+    // User-agent controls are not imposed: their box depends on inline flow and the
+    // theme, and guessing it measured worse than leaving the sheet in charge.
     let mut effective = sheet.style_for(ancestors, &facts);
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
@@ -250,6 +268,7 @@ fn build_node(
             styles,
             texts,
             images,
+            controls,
             resources,
             child,
             sheet,
@@ -290,6 +309,22 @@ fn build_node(
 
     if let Some(src) = image_src {
         images.insert(id, src);
+    }
+    if node.tag.eq_ignore_ascii_case("input") {
+        let kind = node
+            .attr("type")
+            .unwrap_or("text")
+            .to_ascii_lowercase();
+        let checked = node.attr("checked").is_some();
+        match kind.as_str() {
+            "checkbox" => {
+                controls.insert(id, Control::Checkbox { checked });
+            }
+            "radio" => {
+                controls.insert(id, Control::Radio { checked });
+            }
+            _ => {}
+        }
     }
 
     // Text on a leaf element only: a container's stray text has no box to live in.
@@ -370,6 +405,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
             height: LengthPercentageAuto::auto(),
         },
         flex_wrap: if style.wrap { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+        grid_template_columns: style.grid_columns.iter().map(track).collect(),
         box_sizing: if style.content_box {
             taffy::BoxSizing::ContentBox
         } else {
@@ -377,6 +413,20 @@ fn to_taffy(style: &Style) -> taffy::Style {
         },
         ..Default::default()
     }
+}
+
+fn track(value: &Track) -> GridTemplateComponent<String> {
+    let max = match *value {
+        Track::Px(pixels) => MaxTrackSizingFunction::length(pixels),
+        Track::Fr(weight) => MaxTrackSizingFunction::fr(weight),
+        Track::Percent(percent) => MaxTrackSizingFunction::percent(percent / 100.0),
+        Track::Auto => MaxTrackSizingFunction::auto(),
+    };
+    let min = match *value {
+        Track::Px(pixels) => MinTrackSizingFunction::length(pixels),
+        _ => MinTrackSizingFunction::auto(),
+    };
+    GridTemplateComponent::Single(MinMax { min, max })
 }
 
 fn dimension_auto(length: Length) -> LengthPercentageAuto {

@@ -38,6 +38,14 @@ pub enum Length {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Track {
+    Px(f32),
+    Fr(f32),
+    Percent(f32),
+    Auto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TextAlign {
     Left,
     Center,
@@ -69,8 +77,19 @@ pub struct Style {
     pub line_height: f32,
     pub font_weight: u16,
     pub text_align: TextAlign,
+    pub grid_columns: Vec<Track>,
     /// Text properties are inheritable: these flags say whether the element set
     /// them itself or must take the parent's value.
+    pub has_width: bool,
+    pub has_height: bool,
+    pub has_padding: bool,
+    pub has_margin: bool,
+    pub has_background: bool,
+    pub has_border: bool,
+    pub has_display: bool,
+    pub has_gap: bool,
+    pub has_radius: bool,
+    pub has_opacity: bool,
     pub has_color: bool,
     pub has_font_size: bool,
     pub has_line_height: bool,
@@ -104,6 +123,17 @@ impl Default for Style {
             line_height: 16.0,
             font_weight: 400,
             text_align: TextAlign::Left,
+            grid_columns: Vec::new(),
+            has_width: false,
+            has_height: false,
+            has_padding: false,
+            has_margin: false,
+            has_background: false,
+            has_border: false,
+            has_display: false,
+            has_gap: false,
+            has_radius: false,
+            has_opacity: false,
             has_color: false,
             has_font_size: false,
             has_line_height: false,
@@ -137,6 +167,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
         let value = value.trim();
         match name.as_str() {
             "display" => {
+                style.has_display = true;
                 style.display = match value {
                     "flex" => Display::Flex,
                     "grid" => Display::Grid,
@@ -154,13 +185,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "flex-wrap" => style.wrap = value.starts_with("wrap") && !value.starts_with("wrap-reverse") || value == "wrap",
             "justify-content" => style.justify = align_of(value, Align::Start),
             "align-items" => style.align = align_of(value, Align::Stretch),
-            "gap" => style.gap = px(value).unwrap_or(0.0),
-            "width" => style.width = length(value),
-            "height" => style.height = length(value),
+            "gap" => { style.gap = px(value).unwrap_or(0.0); style.has_gap = true; }
+            "width" => { style.width = length(value); style.has_width = true; }
+            "height" => { style.height = length(value); style.has_height = true; }
             "min-width" => style.min_width = length(value),
             "max-width" => style.max_width = length(value),
-            "padding" => style.padding = box_sides(value),
-            "margin" => style.margin = box_sides(value),
+            "padding" => { style.padding = box_sides(value); style.has_padding = true; }
+            "margin" => { style.margin = box_sides(value); style.has_margin = true; }
             "box-sizing" => style.content_box = value.starts_with("content"),
             "border" => {
                 // `1px solid #26264a`: the width and the colour, style keyword ignored.
@@ -176,6 +207,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
                 style.border = width;
                 style.border_color = color;
+                style.has_border = true;
             }
             "border-width" => style.border = px(value).unwrap_or(style.border),
             "border-color" => {
@@ -188,12 +220,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "background-color" | "background" => {
                 if let Some(color) = color_of(value) {
                     style.background = color;
+                    style.has_background = true;
                 } else {
                     unknown.push(format!("{name}:{value}"));
                 }
             }
-            "border-radius" => style.radius = px(value).unwrap_or(0.0),
-            "opacity" => style.opacity = value.parse::<f32>().unwrap_or(1.0).clamp(0.0, 1.0),
+            "border-radius" => { style.radius = px(value).unwrap_or(0.0); style.has_radius = true; }
+            "opacity" => { style.opacity = value.parse::<f32>().unwrap_or(1.0).clamp(0.0, 1.0); style.has_opacity = true; }
             "color" => {
                 if let Some(color) = color_of(value) {
                     style.color = color;
@@ -225,6 +258,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 };
                 style.has_text_align = true;
             }
+            "grid-template-columns" => style.grid_columns = tracks(value),
             "line-height" => {
                 style.line_height = if let Some(number) = value.parse::<f32>().ok() {
                     (style.font_size * number).round()
@@ -263,24 +297,30 @@ impl Style {
             self.text_align = from.text_align;
             self.has_text_align = true;
         }
-        if from.background.alpha() > 0.0 {
+        if from.has_background {
             self.background = from.background;
+            self.has_background = true;
         }
-        if from.radius > 0.0 {
+        if from.has_radius {
             self.radius = from.radius;
+            self.has_radius = true;
         }
-        if from.border > 0.0 {
+        if from.has_border {
             self.border = from.border;
             self.border_color = from.border_color;
+            self.has_border = true;
         }
-        if from.gap > 0.0 {
+        if from.has_gap {
             self.gap = from.gap;
+            self.has_gap = true;
         }
-        if from.width != Length::Auto {
+        if from.has_width {
             self.width = from.width;
+            self.has_width = true;
         }
-        if from.height != Length::Auto {
+        if from.has_height {
             self.height = from.height;
+            self.has_height = true;
         }
         if from.min_width != Length::Auto {
             self.min_width = from.min_width;
@@ -288,11 +328,13 @@ impl Style {
         if from.max_width != Length::Auto {
             self.max_width = from.max_width;
         }
-        if from.padding != [0.0; 4] {
+        if from.has_padding {
             self.padding = from.padding;
+            self.has_padding = true;
         }
-        if from.margin != [0.0; 4] {
+        if from.has_margin {
             self.margin = from.margin;
+            self.has_margin = true;
         }
         if from.justify != Align::Start {
             self.justify = from.justify;
@@ -303,14 +345,19 @@ impl Style {
         if from.direction != Direction::Row {
             self.direction = from.direction;
         }
-        if from.display != Display::Block {
+        if from.has_display {
             self.display = from.display;
+            self.has_display = true;
         }
         if from.wrap {
             self.wrap = true;
         }
-        if from.opacity < 1.0 {
+        if from.has_opacity {
             self.opacity = from.opacity;
+            self.has_opacity = true;
+        }
+        if !from.grid_columns.is_empty() {
+            self.grid_columns = from.grid_columns.clone();
         }
         if from.content_box {
             self.content_box = true;
@@ -350,6 +397,56 @@ impl Style {
     }
 }
 
+
+/// User-agent defaults for the form controls extensions actually use. Chromium's
+/// numbers at the default 13px font, in the light scheme: an input's height and a
+/// checkbox's 13x13 box are what make a card's layout line up.
+#[allow(dead_code)]
+pub fn ua_defaults(tag: &str, attrs: &[(String, String)]) -> Option<Style> {
+    let attr = |name: &str| {
+        attrs
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    };
+    let mut style = Style::default();
+    match tag.to_ascii_lowercase().as_str() {
+        "input" => {
+            let kind = attr("type").unwrap_or("text").to_ascii_lowercase();
+            if kind == "checkbox" || kind == "radio" {
+                style.display = Display::Block;
+                style.width = Length::Px(13.0);
+                style.height = Length::Px(13.0);
+                style.margin = [3.0, 3.0, 3.0, 4.0];
+                style.background = Color::from_rgba8(255, 255, 255, 255);
+                style.border = 1.0;
+                style.border_color = Color::from_rgba8(118, 118, 118, 255);
+                style.radius = if kind == "radio" { 6.5 } else { 2.0 };
+                return Some(style);
+            }
+            // Text inputs take their size from the card stylesheet; the theme decides
+            // the rest, and a guessed 173x21 mismatched more than it helped.
+            Some(Style { display: Display::Block, ..Style::default() })
+        }
+        // Buttons keep the browser's inline-block flow, which this engine does not
+        // model yet: imposing a block box moved every toolbar.
+        "button" => None,
+        "textarea" => {
+            style.display = Display::Block;
+            style.width = Length::Px(173.0);
+            style.height = Length::Px(43.0);
+            style.padding = [2.0, 2.0, 2.0, 2.0];
+            style.background = Color::from_rgba8(255, 255, 255, 255);
+            style.border = 1.0;
+            style.border_color = Color::from_rgba8(118, 118, 118, 255);
+            style.color = Color::from_rgba8(0, 0, 0, 255);
+            style.has_color = true;
+            Some(style)
+        }
+        _ => None,
+    }
+}
+
 fn align_of(value: &str, fallback: Align) -> Align {
     match value.trim() {
         "center" => Align::Center,
@@ -370,6 +467,38 @@ fn length(value: &str) -> Length {
         return percent.parse().map(Length::Percent).unwrap_or(Length::Auto);
     }
     px(value).map(Length::Px).unwrap_or(Length::Auto)
+}
+
+/// Grid tracks: px, fr, percent, auto, and repeat(n, ...).
+fn tracks(value: &str) -> Vec<Track> {
+    let mut out = Vec::new();
+    let mut rest = value.trim();
+    // repeat(n, <tracks>)
+    if let Some(body) = rest.strip_prefix("repeat(") {
+        if let Some(close) = body.find(')') {
+            let inner = &body[..close];
+            if let Some((count, list)) = inner.split_once(',') {
+                let times: usize = count.trim().parse().unwrap_or(1);
+                let single = tracks(list);
+                for _ in 0..times.max(1) {
+                    out.extend(single.iter().copied());
+                }
+                rest = body[close + 1..].trim();
+            }
+        }
+    }
+    for token in rest.split_whitespace() {
+        if let Some(fr) = token.strip_suffix("fr") {
+            out.push(Track::Fr(fr.parse().unwrap_or(1.0)));
+        } else if token == "auto" {
+            out.push(Track::Auto);
+        } else if let Some(percent) = token.strip_suffix('%') {
+            out.push(Track::Percent(percent.parse().unwrap_or(0.0)));
+        } else if let Some(pixels) = px(token) {
+            out.push(Track::Px(pixels));
+        }
+    }
+    out
 }
 
 fn px(value: &str) -> Option<f32> {

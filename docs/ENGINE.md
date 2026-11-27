@@ -108,3 +108,38 @@ em, em, calc().
 So the engine is **not ready to replace WebView2** in CoreFrame: it can carry scripts and simple
 cards, but a real card's stylesheet is beyond the subset. The next slice is CSS (position, pseudo
 elements, units) before anything else, then iframe and canvas.
+
+## Parity against Chromium (measured 2026-11-27)
+
+shot.mjs renders the same DOM in headless Chromium at the same size; compare diffs the two PNGs
+and writes a side-by-side (Corion | Chromium | difference). Mean difference over the 16 cards that
+render: **5.2%**.
+
+| Card | Difference | State |
+|---|---|---|
+| dirsync | 0.7% | matches |
+| msd_deck | 0.8% | matches |
+| security_test | 0.9% | matches |
+| network_monitor | 1.1% | close |
+| razer_mouse | 1.4% | close |
+| dshtui | 2.1% | close |
+| ideas_canvas | 2.8% | close |
+| crypto_vault | 3.3% | close |
+| image_gallery | 4.9% | close |
+| spotify_downloader | 5.2% | off |
+| win_tweaker | 7.9% | off |
+| process_manager | 11.1% | off |
+| glb_convex_hull | 12.0% | off |
+| windows_autoruns | 24.7% | wrong layout |
+
+What still separates the last four from a match, in order of impact:
+
+1. **Table layout** (display: table / 	able-row / 	able-cell) — autoruns and process_manager are tables.
+2. **Inline flow** (inline, inline-block) — buttons and inputs sit inline in Chromium and as blocks here.
+3. **position: relative / bsolute** — badges, overlays and sticky headers.
+4. **::before / ::after** — icons and separators.
+5. **
+em / em / calc()** — sizes resolved against a root font size this engine does not have yet.
+
+Guessed user-agent control boxes were tried and reverted: they measured 8.2% and 9.4%, worse than
+letting the card's own stylesheet decide.

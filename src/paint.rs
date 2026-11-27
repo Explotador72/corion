@@ -3,7 +3,7 @@
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 use crate::image::Resources;
-use crate::layout::Layout;
+use crate::layout::{Control, Layout};
 use crate::text::TextEngine;
 
 /// Cubic control-point factor for a quarter circle of radius 1.
@@ -72,6 +72,46 @@ pub fn paint(
                     paint.anti_alias = true;
                     let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
                     pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                }
+            }
+        }
+
+        if let Some(control) = &node.control {
+            let mut paint = Paint::default();
+            paint.anti_alias = true;
+            match control {
+                Control::Checkbox { checked } => {
+                    if *checked {
+                        // Chromium draws a 10px tick inside a 13px box.
+                        paint.set_color_rgba8(0, 0, 0, 255);
+                        let mut path = PathBuilder::new();
+                        let x = node.x + node.width * 0.22;
+                        let y = node.y + node.height * 0.52;
+                        path.move_to(x, y);
+                        path.line_to(node.x + node.width * 0.42, node.y + node.height * 0.74);
+                        path.line_to(node.x + node.width * 0.80, node.y + node.height * 0.28);
+                        if let Some(path) = path.finish() {
+                            pixmap.stroke_path(
+                                &path,
+                                &paint,
+                                &tiny_skia::Stroke { width: 1.8, ..Default::default() },
+                                Transform::identity(),
+                                None,
+                            );
+                        }
+                    }
+                }
+                Control::Radio { checked } => {
+                    if *checked {
+                        paint.set_color_rgba8(0, 0, 0, 255);
+                        if let Some(path) = PathBuilder::from_circle(
+                            node.x + node.width / 2.0,
+                            node.y + node.height / 2.0,
+                            (node.width / 2.0 - 3.5).max(1.0),
+                        ) {
+                            pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                        }
+                    }
                 }
             }
         }

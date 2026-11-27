@@ -1,0 +1,119 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a"><body><style>.ext-windows_autoruns .widget-value { display: none !important; }
+.ext-windows_autoruns {
+  font-family: var(--font-mono, Consolas, monospace);
+  color: var(--text-primary, #c8d6e5);
+}
+.ar-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.ar-bar input {
+  flex: 1;
+  min-width: 180px;
+  background: var(--bg-element, #151d36);
+  border: 1px solid var(--border-color, #1a1a3e);
+  color: var(--text-primary);
+  padding: 6px 10px;
+  border-radius: 6px;
+  outline: none;
+}
+.ar-btn {
+  background: var(--bg-element, #151d36);
+  border: 1px solid var(--border-color, #1a1a3e);
+  color: var(--text-primary);
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ar-btn:hover { border-color: var(--accent-cyan, #00d4ff); }
+.ar-btn.primary {
+  background: var(--accent-blue, #0088ff);
+  border-color: var(--accent-blue);
+  color: white;
+}
+.ar-chk {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-secondary, #7a8ba8);
+  cursor: pointer;
+  user-select: none;
+}
+.ar-chk input { accent-color: var(--accent-cyan, #00d4ff); }
+.ar-stats {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.ar-table-wrap {
+  max-height: 560px;
+  overflow: auto;
+  border: 1px solid var(--border-color, #1a1a3e);
+  border-radius: 8px;
+  background: var(--bg-widget, #0a0e1c);
+}
+.ar-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ar-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-panel, #10162b);
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-weight: 600;
+  z-index: 1;
+}
+.ar-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  vertical-align: top;
+  max-width: 320px;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ar-table {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ar-cat {
+  background: rgba(0,212,255,0.06);
+  font-weight: 700;
+  color: var(--accent-cyan, #00d4ff);
+}
+.ar-name { font-weight: 600; }
+.ar-pub { color: var(--text-secondary); font-size: 11px; }
+.ar-loc { color: var(--text-secondary); font-size: 11px; }
+.ar-toggle {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 11px;
+}
+.ar-toggle.disable { color: #ff6b6b; border-color: rgba(255,107,107,0.3); }
+.ar-toggle.enable { color: #51cf66; border-color: rgba(81,207,102,0.3); }
+.ar-toggle:hover { filter: brightness(1.2); }
+.ar-badge {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0,212,255,0.12);
+  color: var(--accent-cyan);
+  margin-left: 6px;
+}
+.ar-empty { padding: 20px; text-align: center; color: var(--text-secondary); }
+.ar-disabled { opacity: 0.45; background: rgba(255,255,255,0.02); }</style><div class="widget-extension ext-windows_autoruns" data-ext-id="windows_autoruns" data-widget-id="windows_autoruns"><div class="widget-inner"><div class="widget-header"><span class="widget-title">windows_autoruns</span></div><div class="widget-body"><div class="cf-loading">loading</div><div><div class="ar-bar"><input id="ar-search" placeholder="Buscar..."><label class="ar-chk">Hide Microsoft<input checked="" id="ar-hide-ms" type="checkbox"></label><label class="ar-chk">Hide Windows<input checked="" id="ar-hide-win" type="checkbox"></label><button class="ar-btn primary" id="ar-refresh">Refresh</button></div><div class="ar-stats" id="ar-stats">0 / 0 entradas — Autoruns ~10x Task Manager</div><div class="ar-table-wrap" id="ar-table-wrap"><table class="ar-table"><thead><tr><th>Entry</th><th>Image Path</th><th>Publisher</th><th>Location</th><th>Action</th></tr></thead><tbody><tr><td colspan="5"><div class="ar-empty">Sin resultados — desmarca filtros</div></td></tr></tbody></table></div></div><div><div class="ar-bar"><input id="ar-search" placeholder="Buscar..."><label class="ar-chk">Hide Microsoft<input checked="" id="ar-hide-ms" type="checkbox"></label><label class="ar-chk">Hide Windows<input checked="" id="ar-hide-win" type="checkbox"></label><button class="ar-btn primary" id="ar-refresh">Refresh</button></div><div class="ar-stats" id="ar-stats"></div><div class="ar-table-wrap" id="ar-table-wrap"><div class="ar-empty">Pulsa Refresh</div></div></div><div><div class="ar-bar"><input id="ar-search" placeholder="Buscar..."><label class="ar-chk">Hide Microsoft<input checked="" id="ar-hide-ms" type="checkbox"></label><label class="ar-chk">Hide Windows<input checked="" id="ar-hide-win" type="checkbox"></label><button class="ar-btn primary" id="ar-refresh">Refresh</button></div><div class="ar-stats" id="ar-stats"></div><div class="ar-table-wrap" id="ar-table-wrap"><div class="ar-empty">Pulsa Refresh</div></div></div><div><div class="ar-bar"><input id="ar-search" placeholder="Buscar..."><label class="ar-chk">Hide Microsoft<input checked="" id="ar-hide-ms" type="checkbox"></label><label class="ar-chk">Hide Windows<input checked="" id="ar-hide-win" type="checkbox"></label><button class="ar-btn primary" id="ar-refresh">Refresh</button></div><div class="ar-stats" id="ar-stats"></div><div class="ar-table-wrap" id="ar-table-wrap"><div class="ar-empty">Pulsa Refresh</div></div></div></div></div></div></body></body></html>

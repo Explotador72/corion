@@ -221,10 +221,18 @@ fn audit(dir: &Path, script_path: &Path, render_dir: Option<&Path>) -> Outcome {
             if let Some(dir) = render_dir {
                 let _ = fs::create_dir_all(dir);
                 let resources = Resources::new();
-                match corion::render_document_with(&document, 320, 220, resources) {
+                let page_background = tiny_skia::Color::from_rgba8(13, 13, 26, 255);
+                match corion::render_with(&document.to_markup(), 320, 220, page_background, resources) {
                     Ok(png) => {
                         let file = dir.join(format!("{name}.png"));
                         if fs::write(&file, png).is_ok() {
+                            // The same DOM for the reference renderer: layout and paint
+                            // are what has to match, not the scripting.
+                            let page = format!(
+                                r#"<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;background:#0d0d1a">{}</body></html>"#,
+                                document.to_markup()
+                            );
+                            let _ = fs::write(dir.join(format!("{name}.dom.html")), page);
                             rendered = format!("png {}", file.display());
                         }
                     }
