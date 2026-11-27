@@ -12,6 +12,7 @@ pub enum Display {
     Block,
     Flex,
     Grid,
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -139,7 +140,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 style.display = match value {
                     "flex" => Display::Flex,
                     "grid" => Display::Grid,
-                    "none" => Display::Block, // hidden nodes are not modelled yet
+                    "none" => Display::None,
                     _ => Display::Block,
                 }
             }

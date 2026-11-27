@@ -25,6 +25,13 @@ impl Node {
     }
 }
 
+const VOID_ELEMENTS: [&str; 8] = ["img", "br", "hr", "input", "meta", "link", "source", "area"];
+
+/// Elements that never have a closing tag.
+pub fn is_void(tag: &str) -> bool {
+    VOID_ELEMENTS.contains(&tag.to_ascii_lowercase().as_str())
+}
+
 pub fn parse(input: &str) -> Result<Node, String> {
     let mut stack: Vec<Node> = vec![Node {
         tag: "#root".into(),
@@ -41,6 +48,10 @@ pub fn parse(input: &str) -> Result<Node, String> {
             if i + 1 < bytes.len() && bytes[i + 1] == '/' {
                 let end = find(&bytes, i, '>').ok_or("unterminated closing tag")?;
                 let name: String = bytes[i + 2..end].iter().collect();
+                if is_void(name.trim()) {
+                    i = end + 1;
+                    continue;
+                }
                 let popped = stack.pop().ok_or("closing tag without open element")?;
                 if popped.tag != name.trim() {
                     return Err(format!("expected </{}>, found </{}>", popped.tag, name.trim()));
@@ -51,13 +62,25 @@ pub fn parse(input: &str) -> Result<Node, String> {
             }
             let end = find(&bytes, i, '>').ok_or("unterminated tag")?;
             let raw: String = bytes[i + 1..end].iter().collect();
+            // <img ... /> is the same element as <img ...>: drop the self-closing slash.
+            let raw = raw.trim_end().trim_end_matches('/').trim_end().to_string();
             let (tag, attrs) = parse_tag(&raw)?;
-            stack.push(Node {
-                tag,
-                attrs,
-                children: Vec::new(),
-                text: String::new(),
-            });
+            // Void elements close themselves: <img src=...> is complete markup.
+            if VOID_ELEMENTS.contains(&tag.as_str()) {
+                stack.last_mut().unwrap().children.push(Node {
+                    tag,
+                    attrs,
+                    children: Vec::new(),
+                    text: String::new(),
+                });
+            } else {
+                stack.push(Node {
+                    tag,
+                    attrs,
+                    children: Vec::new(),
+                    text: String::new(),
+                });
+            }
             i = end + 1;
             continue;
         }

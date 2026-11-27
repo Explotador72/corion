@@ -2,6 +2,7 @@
 
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
+use crate::image::Resources;
 use crate::layout::Layout;
 use crate::text::TextEngine;
 
@@ -14,6 +15,7 @@ pub fn paint(
     height: u32,
     background: Color,
     engine: &mut TextEngine,
+    resources: &mut Resources,
 ) -> Result<Pixmap, String> {
     let mut pixmap = Pixmap::new(width, height).ok_or("cannot allocate the frame buffer")?;
     pixmap.fill(background);
@@ -50,6 +52,28 @@ pub fn paint(
                 Transform::identity(),
                 None,
             );
+        }
+
+        if let Some(src) = &node.image {
+            if let Some(source) = resources.pixmap(src) {
+                let (source_width, source_height) = (source.width() as f32, source.height() as f32);
+                if source_width > 0.0 && source_height > 0.0 && node.width > 0.0 && node.height > 0.0 {
+                    let transform = Transform::from_scale(node.width / source_width, node.height / source_height)
+                        .post_translate(node.x, node.y);
+                    let pattern = tiny_skia::Pattern::new(
+                        source.as_ref(),
+                        tiny_skia::SpreadMode::Pad,
+                        tiny_skia::FilterQuality::Bilinear,
+                        1.0,
+                        transform,
+                    );
+                    let mut paint = Paint::default();
+                    paint.shader = pattern;
+                    paint.anti_alias = true;
+                    let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
+                    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                }
+            }
         }
 
         if let Some(text_box) = &node.text {

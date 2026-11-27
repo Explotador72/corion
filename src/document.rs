@@ -313,9 +313,12 @@ impl Document {
         for child in element.children.clone() {
             self.serialize(child, out);
         }
-        out.push_str("</");
-        out.push_str(&element.tag);
-        out.push('>');
+        // Void elements have no closing tag.
+        if !crate::dom::is_void(&element.tag) {
+            out.push_str("</");
+            out.push_str(&element.tag);
+            out.push('>');
+        }
     }
 
     /// The tiny selector subset: `tag`, `.class`, `#id` and space-separated descendants.

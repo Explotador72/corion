@@ -12,6 +12,7 @@ const MARKUP: &str = r#"
   }
   .head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
   .title { font-size: 13px; font-weight: 600; color: #e8e8f4; }
+  .titles { display:flex; flex-direction:row; align-items:center; }
   .badge {
     font-size: 10px; font-weight: 600; color: #26d97f;
     background-color: #14321f; padding: 2px 8px; border-radius: 999px;
@@ -28,7 +29,7 @@ const MARKUP: &str = r#"
 <div style="padding: 14px; background-color: #0d0d1a;">
   <div class="card">
     <div class="head">
-      <span class="title">Dir Sync</span>
+      <span class="titles"><img src="icon.png" style="width:16px; height:16px; margin:0 6px 0 0;" /><span class="title">Dir Sync</span></span>
       <span class="badge">OK</span>
     </div>
     <div class="body"></div>
@@ -93,7 +94,21 @@ fn main() {
     });
 
     let document = script::run(SCRIPT, document, fetch).expect("script");
-    let png = corion::render_document(&document, 420, 280).expect("render");
+
+    // A 16x16 green dot as the card icon, served by the host like /ext-static would.
+    let mut icon = tiny_skia::Pixmap::new(16, 16).expect("icon");
+    icon.fill(tiny_skia::Color::from_rgba8(0, 0, 0, 0));
+    let mut paint = tiny_skia::Paint::default();
+    paint.set_color_rgba8(38, 217, 127, 255);
+    paint.anti_alias = true;
+    let path = tiny_skia::PathBuilder::from_circle(8.0, 8.0, 7.0).expect("circle");
+    icon.fill_path(&path, &paint, tiny_skia::FillRule::Winding, tiny_skia::Transform::identity(), None);
+    let icon_bytes = icon.encode_png().expect("png");
+    let resources = corion::Resources::with_resolver(Box::new(move |src: &str| {
+        if src == "icon.png" { Some(icon_bytes.clone()) } else { None }
+    }));
+
+    let png = corion::render_document_with(&document, 420, 280, resources).expect("render");
     std::fs::write("card.png", png).expect("write");
 
     let parsed = corion::dom::parse(&document.to_markup()).expect("parse");

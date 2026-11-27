@@ -398,3 +398,42 @@ fn text_align_right_moves_the_ink_to_the_right_edge() {
     }
     assert!(leftmost > 120, "right-aligned text started at {leftmost}");
 }
+#[test]
+fn an_image_is_drawn_into_its_box() {
+    let mut source = tiny_skia::Pixmap::new(8, 8).expect("pixmap");
+    source.fill(tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+    let bytes = source.encode_png().expect("png");
+    let resources = corion::Resources::with_resolver(Box::new(move |src: &str| {
+        if src == "logo.png" {
+            Some(bytes.clone())
+        } else {
+            None
+        }
+    }));
+
+    let png = corion::render_with(
+        r#"<div style="padding:0; background:#000000;"><img src="logo.png" style="width:40px; height:40px;"></div>"#,
+        60,
+        60,
+        tiny_skia::Color::from_rgba8(0, 0, 0, 255),
+        resources,
+    )
+    .expect("render");
+
+    assert_eq!(pixel(&png, 60, 20, 20), (255, 0, 0, 255));
+    assert_eq!(pixel(&png, 60, 50, 50), (0, 0, 0, 255));
+}
+
+#[test]
+fn display_none_paints_nothing() {
+    let png = render(
+        r#"<div style="padding:0; background:#000000;">
+             <div style="display:none; width:50px; height:50px; background:#ff0000;"></div>
+             <div style="width:20px; height:20px; background:#00ff00;"></div>
+           </div>"#,
+        80,
+        80,
+    );
+    assert_eq!(pixel(&png, 80, 40, 40), (0, 0, 0, 255));
+    assert_eq!(pixel(&png, 80, 10, 10), (0, 255, 0, 255));
+}

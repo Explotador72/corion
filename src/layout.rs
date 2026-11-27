@@ -12,6 +12,7 @@ use taffy::LayoutOutput;
 
 use crate::dom::Node;
 use crate::style::{self, Align, Direction, Display, Length, Style};
+use crate::image::Resources;
 use crate::stylesheet::{self, Stylesheet};
 use crate::text::{TextEngine, TextStyle};
 
@@ -20,6 +21,7 @@ pub struct Layout {
     pub root: NodeId,
     pub styles: HashMap<NodeId, Style>,
     pub texts: HashMap<NodeId, TextBox>,
+    pub images: HashMap<NodeId, String>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
 }
@@ -41,6 +43,7 @@ pub struct Box {
     pub height: f32,
     pub style: Style,
     pub text: Option<TextBox>,
+    pub image: Option<String>,
 }
 
 impl Layout {
@@ -64,6 +67,7 @@ impl Layout {
             height: layout.size.height,
             style: self.styles.get(&node).cloned().unwrap_or_default(),
             text: self.texts.get(&node).cloned(),
+            image: self.images.get(&node).cloned(),
         });
         for child in self.tree.children(node).unwrap_or_default() {
             self.walk(child, x, y, out);
@@ -78,11 +82,22 @@ pub fn layout(
     height: f32,
     engine: &mut TextEngine,
 ) -> Result<Layout, String> {
+    layout_with(node, width, height, engine, &mut Resources::new())
+}
+
+pub fn layout_with(
+    node: &Node,
+    width: f32,
+    height: f32,
+    engine: &mut TextEngine,
+    resources: &mut Resources,
+) -> Result<Layout, String> {
     let sheet = Stylesheet::from_document(node);
 
     let mut tree: TaffyTree<()> = TaffyTree::new();
     let mut styles: HashMap<NodeId, Style> = HashMap::new();
     let mut texts: HashMap<NodeId, TextBox> = HashMap::new();
+    let mut images: HashMap<NodeId, String> = HashMap::new();
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
     let root_style = Style::default();
@@ -90,6 +105,8 @@ pub fn layout(
         &mut tree,
         &mut styles,
         &mut texts,
+        &mut images,
+        resources,
         node,
         &sheet,
         &mut ancestors,
@@ -141,6 +158,7 @@ pub fn layout(
         root,
         styles,
         texts,
+        images,
         unsupported: sheet.unsupported,
     })
 }
@@ -149,6 +167,8 @@ fn build_children(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, TextBox>,
+    images: &mut HashMap<NodeId, String>,
+    resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
     ancestors: &mut Vec<stylesheet::NodeFacts>,
@@ -161,17 +181,21 @@ fn build_children(
         .collect();
     let mut children = Vec::new();
     for (index, child) in visible.iter().enumerate() {
-        children.push(build_node(
+        if let Some(id) = build_node(
             tree,
             styles,
             texts,
+            images,
+            resources,
             child,
             sheet,
             ancestors,
             parent_style,
             index,
             visible.len(),
-        )?);
+        )? {
+            children.push(id);
+        }
     }
     tree.new_with_children(
         taffy::Style {
@@ -191,13 +215,15 @@ fn build_node(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
     texts: &mut HashMap<NodeId, TextBox>,
+    images: &mut HashMap<NodeId, String>,
+    resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
     ancestors: &mut Vec<stylesheet::NodeFacts>,
     parent_style: &Style,
     index: usize,
     siblings: usize,
-) -> Result<NodeId, String> {
+) -> Result<Option<NodeId>, String> {
     // Inherited text properties, then the sheet, then the inline attribute.
     let mut facts = stylesheet::NodeFacts::from_node(node);
     facts.index = index;
@@ -207,6 +233,10 @@ fn build_node(
     effective.overlay(&inline);
     effective.inherit_text_from(parent_style);
 
+    if effective.display == Display::None {
+        return Ok(None);
+    }
+
     ancestors.push(facts);
     let visible: Vec<&Node> = node
         .children
@@ -215,19 +245,39 @@ fn build_node(
         .collect();
     let mut children = Vec::new();
     for (child_index, child) in visible.iter().enumerate() {
-        children.push(build_node(
+        if let Some(id) = build_node(
             tree,
             styles,
             texts,
+            images,
+            resources,
             child,
             sheet,
             ancestors,
             &effective,
             child_index,
             visible.len(),
-        )?);
+        )? {
+            children.push(id);
+        }
     }
     ancestors.pop();
+
+    // An <img> without explicit size takes its intrinsic one.
+    let mut image_src: Option<String> = None;
+    if node.tag.eq_ignore_ascii_case("img") {
+        if let Some(src) = node.attr("src") {
+            if let Some((width, height)) = resources.size(src) {
+                if effective.width == Length::Auto {
+                    effective.width = Length::Px(width);
+                }
+                if effective.height == Length::Auto {
+                    effective.height = Length::Px(height);
+                }
+            }
+            image_src = Some(src.to_string());
+        }
+    }
 
     let taffy_style = to_taffy(&effective);
     let id = if children.is_empty() {
@@ -237,6 +287,10 @@ fn build_node(
             .map_err(|e| e.to_string())?
     };
     styles.insert(id, effective.clone());
+
+    if let Some(src) = image_src {
+        images.insert(id, src);
+    }
 
     // Text on a leaf element only: a container's stray text has no box to live in.
     if children.is_empty() && !node.text.trim().is_empty() {
@@ -251,7 +305,7 @@ fn build_node(
         );
     }
 
-    Ok(id)
+    Ok(Some(id))
 }
 
 fn to_taffy(style: &Style) -> taffy::Style {
@@ -273,6 +327,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
             Display::Flex => taffy::Display::Flex,
             Display::Grid => taffy::Display::Grid,
             Display::Block => taffy::Display::Block,
+            Display::None => taffy::Display::None,
         },
         flex_direction: match style.direction {
             Direction::Row => FlexDirection::Row,
