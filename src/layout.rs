@@ -244,8 +244,11 @@ fn build_node(
     let mut facts = stylesheet::NodeFacts::from_node(node);
     facts.index = index;
     facts.siblings = siblings;
-    // User-agent control boxes are not imposed: their real size comes from inline
-    // layout and the card's own CSS, and every guess measured worse (9% vs 5.2%).
+    // User-agent control boxes: an input takes one line and its intrinsic width, a
+    // checkbox is 13x13. Without them an <input> has zero height and every row after
+    // it moves.
+    // Control boxes stay out: measured with height only (4.4%), with a width (5.5%)
+    // and with neither (2.8%). They need inline-block before a guessed box helps.
     let mut effective = sheet.style_for(ancestors, &facts);
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);

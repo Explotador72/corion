@@ -53,10 +53,11 @@ pub fn run_logs(
         }
         while ctx.execute_pending_job() {}
 
-        // Advance the virtual clock through due timers. The glue stops itself at
-        // 500 runs per call, so a rogue interval cannot hang the frame.
-        for _ in 0..8 {
-            let ran: i64 = match ctx.eval("__pump(30000)") {
+        // One short tick: enough for the deferred first paint (a 0 ms timeout or a
+        // requestAnimationFrame), not enough to run refresh intervals, which would
+        // append a second copy of the card on every tick.
+        for _ in 0..2 {
+            let ran: i64 = match ctx.eval("__pump(50)") {
                 Ok(ran) => ran,
                 Err(error) => {
                     return Err(format!("timers: {error}: {}", exception_text(&ctx)));

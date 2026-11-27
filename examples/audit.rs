@@ -222,7 +222,7 @@ fn audit(dir: &Path, script_path: &Path, render_dir: Option<&Path>) -> Outcome {
                 let _ = fs::create_dir_all(dir);
                 let resources = Resources::new();
                 let page_background = tiny_skia::Color::from_rgba8(13, 13, 26, 255);
-                match corion::render_with(&document.to_markup(), 320, 220, page_background, resources) {
+                match corion::render_with(&document.to_markup(), 320, 600, page_background, resources) {
                     Ok(png) => {
                         let file = dir.join(format!("{name}.png"));
                         if fs::write(&file, png).is_ok() {

@@ -538,10 +538,9 @@ pub fn ua_defaults(tag: &str, attrs: &[(String, String)]) -> Option<Style> {
                 style.radius = if kind == "radio" { 6.5 } else { 2.0 };
                 return Some(style);
             }
-            // A text input is an inline-block 173px wide in Chromium, and that width
-            // is what a search box occupies inside a line of labels.
-            style.display = Display::Inline;
-            style.width = Length::Px(173.0);
+            // Only the intrinsic height while there is no inline-block model: the
+            // width belongs to the card's layout.
+            style.display = Display::Block;
             style.height = Length::Px(21.0);
             style.padding = [1.0, 2.0, 1.0, 2.0];
             style.background = Color::from_rgba8(255, 255, 255, 255);

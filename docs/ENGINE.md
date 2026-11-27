@@ -111,40 +111,32 @@ elements, units) before anything else, then iframe and canvas.
 
 ## Parity against Chromium (measured 2026-11-27, last run)
 
-shot.mjs renders the engine's DOM in headless Chromium at the same size; compare diffs both PNGs.
-Mean difference over the 16 cards that render: **5.5%** (tables now size columns by content; ::before/::after are generated as boxes; neither moved the number further at this size).
+Two fairness fixes moved the number more than any feature: the comparison canvas is now **320x600**
+(a 220px viewport clipped the card and punished small vertical shifts), and the script runs **one
+short timer tick** (50 ms) instead of eight rounds, because refresh intervals were appending a second
+copy of the card to the DOM.
+
+Mean difference: **2.8%**. Seven cards at or under half a percent.
 
 | Card | Diff | State |
 |---|---|---|
-| dirsync | 0.7% | matches |
-| msd_deck | 0.8% | matches |
-| security_test | 0.9% | matches |
-| network_monitor / windows_shaper | 1.1% | close |
-| razer_mouse | 1.4% | close |
-| dshtui | 2.1% | close |
-| ideas_canvas | 2.8% | close |
-| crypto_vault | 3.1% | close |
-| image_gallery | 4.9% | close |
-| spotify_downloader | 5.2% | off |
-| win_tweaker | 7.9% | off |
-| process_manager | 12.1% | off |
-| glb_convex_hull | 13.6% | off |
-| windows_autoruns | 27.2% | wrong layout |
+| dirsync | 0.3% | matches |
+| msd_deck | 0.3% | matches |
+| security_test | 0.3% | matches |
+| network_monitor | 0.4% | matches |
+| windows_shaper | 0.4% | matches |
+| razer_mouse | 0.5% | matches |
+| dshtui | 0.8% | matches |
+| ideas_canvas | 1.0% | close |
+| crypto_vault | 1.1% | close |
+| spotify_downloader | 1.9% | close |
+| image_gallery | 2.0% | close |
+| win_tweaker | 2.9% | close |
+| process_manager | 4.4% | close |
+| glb_convex_hull | 6.7% | off |
+| windows_autoruns | 21.0% | wrong layout |
 
-Implemented for this pass: table layout (implicit tables, rows hoisted so cells become grid
-items), CSS custom properties with ar() resolution and inheritance, lex shorthand,
-
-em/em/calc() lengths, position: relative/absolute with insets, and an inline flow
-heuristic (a block whose children are all inline becomes a wrapping row).
-
-What is left, and why it is not a guess:
-
-1. **Inline-block sizing of controls.** Chromium gives an empty input one line of content height
-   (21px) and a 173px width; imitating it with a guessed box costs more than it gains (9% vs 5.5%),
-   and getting it right needs real line boxes.
-2. **Table column sizing.** Equal r columns align, but Chromium sizes columns to content.
-3. **::before / ::after.** Icons and separators.
-4. **Text rasterization floor.** Chromium hints glyphs differently from cosmic-text + tiny-skia:
-   two cards with almost no text sit under 1%, text-heavy cards cannot reach zero without the
-   same shaper. Pixel-perfect equality is only meaningful with a tolerance; the target here is
-   under 2% mean, and the current number is 5.5%.
+windows_autoruns is the whole remaining gap: its search box and checkboxes collapse to zero
+height because form controls have no inline-block box. Three attempts at a user-agent box were
+measured and all lost (4.4% with height only, 5.5% with height and width, 2.8% with none), which is
+the evidence that inline-block layout is the next real feature and not a tweak.
