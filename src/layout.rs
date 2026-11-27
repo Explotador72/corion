@@ -247,8 +247,8 @@ fn build_node(
     // User-agent control boxes: an input takes one line and its intrinsic width, a
     // checkbox is 13x13. Without them an <input> has zero height and every row after
     // it moves.
-    // Control boxes stay out: measured with height only (4.4%), with a width (5.5%)
-    // and with neither (2.8%). They need inline-block before a guessed box helps.
+    // Control boxes stay out: with the inline heuristic in place they still measured
+    // 3.6% against 2.8% without them. Their size needs real line boxes.
     let mut effective = sheet.style_for(ancestors, &facts);
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
@@ -257,6 +257,33 @@ fn build_node(
 
     if effective.display == Display::None {
         return Ok(None);
+    }
+
+    // A horizontal flow gives its items their intrinsic box: this is what makes an
+    // empty input one line tall and 173px wide.
+    if effective.display == Display::Flex && effective.direction == Direction::Row {
+        effective.inline_row = true;
+    }
+
+    // A block whose children are all inline flows them on one line.
+    let inline_children: Vec<&Node> = node
+        .children
+        .iter()
+        .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
+        .collect();
+    if effective.display == Display::Block
+        && !inline_children.is_empty()
+        && inline_children.iter().all(|child| {
+            INLINE_TAGS.contains(&child.tag.to_ascii_lowercase().as_str())
+        })
+    {
+        effective.display = Display::Flex;
+        effective.direction = Direction::Row;
+        effective.wrap = true;
+        effective.inline_row = true;
+        if effective.align == Align::Stretch {
+            effective.align = Align::Center;
+        }
     }
 
     // Rows and cells can appear without a <table> wrapper: a container whose children

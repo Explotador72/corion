@@ -89,6 +89,8 @@ pub struct Style {
     pub text_align: TextAlign,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
+    /// Set by the inline-flow heuristic: children get their intrinsic size here.
+    pub inline_row: bool,
     pub flex_grow: f32,
     pub flex_shrink: f32,
     pub flex_basis: Length,
@@ -144,6 +146,7 @@ impl Default for Style {
             text_align: TextAlign::Left,
             grid_columns: Vec::new(),
             table_columns: 0,
+            inline_row: false,
             flex_grow: 0.0,
             flex_shrink: 1.0,
             flex_basis: Length::Auto,

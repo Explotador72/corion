@@ -4,16 +4,13 @@
 use corion::{dom, layout, text};
 
 fn main() {
-    let markup = r#"
-<div style="padding:10px; background:#000000;">
-  <div style="display:flex; gap:8px; align-items:center;">
-    <span style="font-size:22px; color:#00d4ff;">AL DIA</span>
-    <span style="font-size:12px; color:#8d8dab;">2 carpetas, 0 conflictos</span>
-  </div>
-</div>
-"#;
+    let markup = std::env::args()
+        .nth(1)
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_else(|| r#"<div style="padding:10px"><span>a</span></div>"#.to_string());
+    
 
-    let document = dom::parse(markup).expect("markup");
+    let document = dom::parse(&markup).expect("markup");
     let mut engine = text::TextEngine::new();
     let laid_out = layout::layout(&document, 420.0, 220.0, &mut engine).expect("layout");
 
