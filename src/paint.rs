@@ -9,6 +9,31 @@ use crate::text::TextEngine;
 /// Cubic control-point factor for a quarter circle of radius 1.
 const KAPPA: f32 = 0.552_284_8;
 
+
+/// A clip-path polygon in box coordinates.
+fn polygon_path(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    points: &[(f32, f32)],
+) -> tiny_skia::Path {
+    let mut builder = tiny_skia::PathBuilder::new();
+    for (index, (fx, fy)) in points.iter().enumerate() {
+        let px = x + fx * width;
+        let py = y + fy * height;
+        if index == 0 {
+            builder.move_to(px, py);
+        } else {
+            builder.line_to(px, py);
+        }
+    }
+    builder.close();
+    builder
+        .finish()
+        .unwrap_or_else(|| rounded_rect(x, y, width, height, 0.0))
+}
+
 pub fn paint(
     layout: &Layout,
     width: u32,
@@ -27,11 +52,73 @@ pub fn paint(
     let mut drawn_canvas = 0usize;
     for node in boxes {
         let style = &node.style;
+        if let Some((period, colours, horizontal)) = &style.stripes {
+            if node.width > 0.0 && node.height > 0.0 {
+                let (from, to) = if *horizontal {
+                    (
+                        tiny_skia::Point::from_xy(node.x, node.y),
+                        tiny_skia::Point::from_xy(node.x + period, node.y),
+                    )
+                } else {
+                    (
+                        tiny_skia::Point::from_xy(node.x, node.y),
+                        tiny_skia::Point::from_xy(node.x, node.y + period),
+                    )
+                };
+                let step = 1.0 / (colours.len().max(2) - 1) as f32;
+                if let Some(shader) = tiny_skia::LinearGradient::new(
+                    from,
+                    to,
+                    colours
+                        .iter()
+                        .enumerate()
+                        .map(|(index, colour)| {
+                            tiny_skia::GradientStop::new(index as f32 * step, *colour)
+                        })
+                        .collect(),
+                    tiny_skia::SpreadMode::Repeat,
+                    Transform::identity(),
+                ) {
+                    let mut paint = Paint::default();
+                    paint.shader = shader;
+                    paint.anti_alias = false;
+                    let path = rounded_rect(node.x, node.y, node.width, node.height, 0.0);
+                    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                }
+            }
+        }
+
         if style.background.alpha() > 0.0 && node.width > 0.0 && node.height > 0.0 {
             let mut paint = Paint::default();
             paint.set_color(style.background);
             paint.anti_alias = true;
-            let path = rounded_rect(node.x, node.y, node.width, node.height, radius_of(style, node.width, node.height));
+            // A radial gradient is a disc of colour centred in the box.
+            if let Some(stops) = &style.radial_gradient {
+                if let (Some(first), Some(last)) = (stops.first(), stops.last()) {
+                    let centre = tiny_skia::Point::from_xy(
+                        node.x + node.width / 2.0,
+                        node.y + node.height / 2.0,
+                    );
+                    if let Some(shader) = tiny_skia::RadialGradient::new(
+                        centre,
+                        centre,
+                        node.width.min(node.height) / 1.4,
+                        stops
+                            .iter()
+                            .map(|(offset, colour)| tiny_skia::GradientStop::new(*offset, *colour))
+                            .collect(),
+                        tiny_skia::SpreadMode::Pad,
+                        Transform::identity(),
+                    ) {
+                        let _ = (first, last);
+                        paint.shader = shader;
+                    }
+                }
+            }
+            let path = match &style.clip_polygon {
+                Some(points) => polygon_path(node.x, node.y, node.width, node.height, points),
+                None => rounded_rect(node.x, node.y, node.width, node.height, radius_of(style, node.width, node.height)),
+            };
             pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
 

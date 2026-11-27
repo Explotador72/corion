@@ -226,6 +226,12 @@ pub struct Style {
     pub clip: bool,
     /// A background gradient: (angle in degrees, stops).
     pub background_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
+    /// A radial gradient: (colour stops) painted as a disc.
+    pub radial_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
+    /// clip-path: polygon(...) as fractions of the box.
+    pub clip_polygon: Option<Vec<(f32, f32)>>,
+    /// A repeating stripe pattern: (period in px, colours, horizontal).
+    pub stripes: Option<(f32, Vec<tiny_skia::Color>, bool)>,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -291,6 +297,9 @@ impl Default for Style {
             aspect_ratio: None,
             clip: false,
             background_gradient: None,
+            radial_gradient: None,
+            clip_polygon: None,
+            stripes: None,
             grid_columns: Vec::new(),
             table_columns: 0,
             inline_row: false,
@@ -426,6 +435,12 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
             }
             "background-color" | "background" => {
+                if let Some(stripes) = stripe_pattern(value) {
+                    style.stripes = Some(stripes);
+                    style.has_background = true;
+                    style.background = tiny_skia::Color::TRANSPARENT;
+                    continue;
+                }
                 if let Some(stops) = gradient_stops(value) {
                     if let Some(first) = stops.first() {
                         style.background = first.1;
@@ -580,6 +595,20 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     style.aspect_ratio = Some(width / height.max(0.001));
                 } else if let Ok(ratio) = value.trim().parse::<f32>() {
                     style.aspect_ratio = Some(ratio);
+                }
+            }
+            "clip-path" => {
+                if let Some(points) = polygon_points(value) {
+                    style.clip_polygon = Some(points);
+                }
+            }
+            "background-image" | "background" if value.contains("radial-gradient") => {
+                if let Some(stops) = gradient_stops(value) {
+                    if let Some(first) = stops.first() {
+                        style.background = first.1;
+                    }
+                    style.radial_gradient = Some(stops);
+                    style.has_background = true;
                 }
             }
             "overflow" | "overflow-x" | "overflow-y" => {
@@ -871,6 +900,82 @@ fn resolve_vars(value: &str, vars: &std::collections::HashMap<String, String>) -
 
 
 /// `linear-gradient(<angle>, #a 0%, #b 100%)` as (offset, colour) stops.
+
+/// `polygon(50% 0, 100% 42%, 50% 100%, 0 42%)` as fractions of the box.
+fn polygon_points(value: &str) -> Option<Vec<(f32, f32)>> {
+    let inner = value.trim().strip_prefix("polygon(")?.strip_suffix(')')?;
+    let mut points = Vec::new();
+    for pair in inner.split(',') {
+        let numbers: Vec<f32> = pair
+            .split_whitespace()
+            .filter_map(|part| {
+                let part = part.trim();
+                if let Some(percent) = part.strip_suffix('%') {
+                    percent.parse::<f32>().ok().map(|value| value / 100.0)
+                } else {
+                    part.parse::<f32>().ok()
+                }
+            })
+            .collect();
+        if numbers.len() == 2 {
+            points.push((numbers[0], numbers[1]));
+        }
+    }
+    if points.len() >= 3 {
+        Some(points)
+    } else {
+        None
+    }
+}
+
+
+/// `repeating-linear-gradient(90deg, #a 0 3px, #b 3px 6px)` as (period, colours, horizontal).
+fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
+    let inner = value.trim();
+    let start = inner.find("repeating-linear-gradient(")? + "repeating-linear-gradient(".len();
+    let body = &inner[start..inner.rfind(')')?];
+    let mut horizontal = false;
+    let mut stops: Vec<(f32, tiny_skia::Color)> = Vec::new();
+    for part in body.split(',') {
+        let part = part.trim();
+        if part.ends_with("deg") || part.starts_with("to ") {
+            horizontal = part.starts_with("90deg") || part == "to right" || part == "to left";
+            continue;
+        }
+        let pieces: Vec<&str> = part.split_whitespace().collect();
+        let Some(colour) = pieces.first().and_then(|value| color_of(value)) else {
+            continue;
+        };
+        let mut offsets: Vec<f32> = pieces
+            .iter()
+            .skip(1)
+            .filter_map(|piece| {
+                if let Some(px) = piece.strip_suffix("px") {
+                    px.trim().parse::<f32>().ok()
+                } else if let Some(percent) = piece.strip_suffix('%') {
+                    percent.trim().parse::<f32>().ok()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if offsets.is_empty() {
+            offsets.push(stops.last().map(|(offset, _)| *offset).unwrap_or(0.0));
+        }
+        for offset in offsets {
+            stops.push((offset, colour));
+        }
+    }
+    if stops.len() < 2 {
+        return None;
+    }
+    let period = stops.last().map(|(offset, _)| *offset).unwrap_or(0.0);
+    if period <= 0.5 {
+        return None;
+    }
+    Some((period, stops.iter().map(|(_, colour)| *colour).collect(), horizontal))
+}
+
 fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
     let inner = value.trim();
     let start = inner.find("linear-gradient(")? + "linear-gradient(".len();
