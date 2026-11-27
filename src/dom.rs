@@ -168,17 +168,18 @@ pub fn parse(input: &str) -> Result<Node, String> {
             .unwrap_or(bytes.len());
         let text: String = bytes[i..end].iter().collect();
         if !text.trim().is_empty() {
+            let clean = decode_entities(text.trim());
             // Mixed content: text between child elements becomes its own node, so a
             // paragraph with a <strong> in it keeps both halves.
             let parent = stack.last_mut().unwrap();
             if parent.children.is_empty() {
-                parent.text.push_str(text.trim());
+                parent.text.push_str(&clean);
             } else {
                 parent.children.push(Node {
                     tag: "#text".into(),
                     attrs: Vec::new(),
                     children: Vec::new(),
-                    text: text.trim().to_string(),
+                    text: clean,
                 });
             }
         }
@@ -215,8 +216,58 @@ fn find(chars: &[char], from: usize, needle: char) -> Option<usize> {
     chars[from..].iter().position(|c| *c == needle).map(|p| from + p)
 }
 
-fn parse_tag(raw: &str) -> Result<(String, Vec<(String, String)>), String> {
-    let raw = raw.trim();
+/// The entities a page's text actually uses: `&quot;`, `&amp;`, numeric codes.
+fn decode_entities(text: &str) -> String {
+    if !text.contains('&') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start..];
+        let entity_end = after.find(';').filter(|end| *end <= 10);
+        let Some(end) = entity_end else {
+            out.push('&');
+            rest = &after[1..];
+            continue;
+        };
+        let entity = &after[1..end];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            "mdash" | "ndash" => Some('-'),
+            "hellip" => Some('.'),
+            "middot" => Some('.'),
+            "laquo" | "raquo" => Some('\''),
+            other if other.starts_with("#x") || other.starts_with("#X") => {
+                u32::from_str_radix(&other[2..], 16).ok().and_then(char::from_u32)
+            }
+            other if other.starts_with('#') => {
+                other[1..].parse::<u32>().ok().and_then(char::from_u32)
+            }
+            _ => None,
+        };
+        match decoded {
+            Some(character) => {
+                out.push(character);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &after[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_tag(raw: &str) -> Result<(String, Vec<(String, String)>), String> {    let raw = raw.trim();
     let mut parts = raw.splitn(2, char::is_whitespace);
     let tag = parts.next().unwrap_or("").to_string();
     if tag.is_empty() {
