@@ -136,6 +136,8 @@ pub struct Rule {
     pub parts: Vec<String>,
     pub style: Style,
     pub order: usize,
+    /// The text of the declarations, kept so variables resolve against inheritance.
+    pub declarations: String,
 }
 
 impl Rule {
@@ -170,7 +172,7 @@ pub struct Stylesheet {
     pub unsupported: Vec<String>,
 }
 
-const SUPPORTED_PSEUDOS: [&str; 3] = ["first-child", "last-child", "hover"];
+const SUPPORTED_PSEUDOS: [&str; 4] = ["first-child", "last-child", "hover", "root"];
 
 impl Stylesheet {
     /// Collect every `<style>` element's text from a parsed document.
@@ -182,7 +184,10 @@ impl Stylesheet {
 
     pub fn parse(css: &str) -> Self {
         let mut sheet = Stylesheet::default();
-        let mut rest = css;
+        // Comments are removed first: one containing a brace would swallow the rules
+        // that follow it.
+        let cleaned = strip_comments(css);
+        let mut rest = cleaned.as_str();
 
         while let Some(open) = rest.find('{') {
             let selector_text = &rest[..open];
@@ -269,6 +274,7 @@ impl Stylesheet {
                     parts,
                     style: rule_style,
                     order: sheet.rules.len(),
+                    declarations: declarations.to_string(),
                 });
             }
         }
@@ -286,6 +292,7 @@ impl Stylesheet {
                     parts: rule.parts.clone(),
                     style: rule.style.clone(),
                     order: rule.order,
+                    declarations: rule.content.clone(),
                 };
                 rule_as.parts = rule.parts.clone();
                 let _ = &mut rule_as;
@@ -295,6 +302,29 @@ impl Stylesheet {
             .collect();
         matched.sort_by_key(|rule| rule.order);
         matched
+    }
+
+    /// The style a node gets from the sheet, with the inherited custom properties
+    /// already in place: `var()` is resolved while the cascade runs, not before.
+    pub fn style_for_with(
+        &self,
+        ancestors: &[NodeFacts],
+        facts: &NodeFacts,
+        inherited: &std::collections::HashMap<String, String>,
+    ) -> Style {
+        let mut matched: Vec<&Rule> = self
+            .rules
+            .iter()
+            .filter(|rule| matches_rule(rule, ancestors, facts))
+            .collect();
+        matched.sort_by_key(|rule| (rule.specificity(), rule.order));
+
+        let mut style = Style::default();
+        style.vars = inherited.clone();
+        for rule in matched {
+            crate::style::apply(&mut style, &rule.declarations);
+        }
+        style
     }
 
     /// The style a node gets from the sheet, ancestors included for descendants.
@@ -351,6 +381,26 @@ fn content_of(declarations: &str) -> Option<String> {
         }
     }
     None
+}
+
+
+/// Remove /* ... */ blocks, which a stylesheet puts anywhere, including inside a
+/// declaration or a selector.
+fn strip_comments(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(start) = rest.find("/*") {
+        out.push_str(&rest[..start]);
+        match rest[start + 2..].find("*/") {
+            Some(end) => rest = &rest[start + 2 + end + 2..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn collect_styles(node: &Node, css: &mut String) {

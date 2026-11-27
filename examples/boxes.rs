@@ -26,8 +26,8 @@ fn main() {
             .map(|text_box| format!("{:?}", text_box.text))
             .unwrap_or_else(|| "<container>".to_string());
         println!(
-            "x={:7.1} y={:7.1} w={:7.1} h={:7.1}  {}",
-            node.x, node.y, node.width, node.height, label
+            "x={:7.1} y={:7.1} w={:7.1} h={:7.1}  {:<28} {}",
+            node.x, node.y, node.width, node.height, node.label, label
         );
     }
 }

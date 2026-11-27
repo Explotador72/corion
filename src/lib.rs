@@ -150,6 +150,9 @@ pub fn render_file(path: &std::path::Path, width: u32, height: u32) -> Result<Ve
     }
 
     let markup = document.to_markup();
+    if let Some(path) = std::env::var_os("CORION_DUMP_HTML") {
+        let _ = std::fs::write(path, &markup);
+    }
     let canvases = document.canvas.clone();
     render_with_canvas(&markup, width, height, Color::from_rgba8(0, 0, 0, 255), resources, canvases)
 }

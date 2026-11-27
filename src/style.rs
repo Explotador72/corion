@@ -906,6 +906,14 @@ mod tests {
     }
 
     #[test]
+    fn min_with_a_variable() {
+        let mut style = Style::default();
+        style.vars.insert("--maxw".into(), "1180px".into());
+        apply(&mut style, "width: min(var(--maxw), 100% - 2.5rem)");
+        assert_eq!(style.width, Length::Px(1180.0), "got {:?}", style.width);
+    }
+
+    #[test]
     fn parses_colors() {
         assert_eq!(color_of("#fff").unwrap(), Color::from_rgba8(255, 255, 255, 255));
         assert_eq!(color_of("#102030").unwrap(), Color::from_rgba8(16, 32, 48, 255));

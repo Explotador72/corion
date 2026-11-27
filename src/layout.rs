@@ -29,6 +29,7 @@ pub struct Layout {
     pub images: HashMap<NodeId, String>,
     pub controls: HashMap<NodeId, Control>,
     pub svgs: HashMap<NodeId, crate::dom::Node>,
+    pub labels: HashMap<NodeId, String>,
     /// Canvas boxes, in document order: the painter pairs them with the recorded ops.
     pub canvases: Vec<NodeId>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
@@ -62,6 +63,7 @@ pub struct Box {
     pub image: Option<String>,
     pub control: Option<Control>,
     pub svg: Option<crate::dom::Node>,
+    pub label: String,
     pub canvas: bool,
 }
 
@@ -89,6 +91,7 @@ impl Layout {
             image: self.images.get(&node).cloned(),
             control: self.controls.get(&node).cloned(),
             svg: self.svgs.get(&node).cloned(),
+            label: self.labels.get(&node).cloned().unwrap_or_default(),
             canvas: self.canvases.contains(&node),
         });
         for child in self.tree.children(node).unwrap_or_default() {
@@ -123,6 +126,7 @@ pub fn layout_with(
     let mut images: HashMap<NodeId, String> = HashMap::new();
     let mut controls: HashMap<NodeId, Control> = HashMap::new();
     let mut svgs: HashMap<NodeId, crate::dom::Node> = HashMap::new();
+    let mut labels: HashMap<NodeId, String> = HashMap::new();
     let mut canvases: Vec<NodeId> = Vec::new();
     let mut idle = 0usize;
 
@@ -135,7 +139,15 @@ pub fn layout_with(
         siblings: 1,
         attrs: std::collections::HashMap::new(),
     };
-    let root_style = sheet.style_for(&[], &root_facts);
+    let root_style = sheet.style_for_with(&[], &root_facts, &std::collections::HashMap::new());
+    if std::env::var_os("CORION_TRACE").is_some() {
+        eprintln!(
+            "corion: root vars={} rules={} width={:?}",
+            root_style.vars.len(),
+            sheet.rules.len(),
+            root_style.width
+        );
+    }
     let root = build_children(
         &mut tree,
         &mut styles,
@@ -143,6 +155,7 @@ pub fn layout_with(
         &mut images,
         &mut controls,
         &mut svgs,
+        &mut labels,
         &mut canvases,
         resources,
         node,
@@ -160,6 +173,9 @@ pub fn layout_with(
         },
         |layout_input, node, _context, _style| {
             let known = layout_input.known_dimensions;
+            if std::env::var_os("CORION_TRACE").is_some() {
+                eprintln!("corion: measure-call node={:?} texts={}", node, texts.len());
+            }
             let Some(text_box) = texts.get(&node) else {
                 return LayoutOutput {
                     size: Size {
@@ -177,6 +193,17 @@ pub fn layout_with(
             };
             let (text_width, text_height) =
                 measure_engine.measure(&text_box.text, &text_box.style, available_width);
+            if std::env::var_os("CORION_TRACE").is_some() && text_box.text.contains("Taberna") {
+                eprintln!(
+                    "corion: measure {:?} available={} known={:?} -> {}x{} font={}",
+                    text_box.text.chars().take(18).collect::<String>(),
+                    available_width,
+                    known.width,
+                    text_width,
+                    text_height,
+                    text_box.style.font_size
+                );
+            }
             // The measure reports the border box: taffy uses it as the item's outer
             // size in the flex sizing pass, and adding the inset again here would
             // double-count it.
@@ -205,6 +232,7 @@ pub fn layout_with(
         images,
         controls,
         svgs,
+        labels,
         canvases,
         unsupported: sheet.unsupported,
     })
@@ -217,6 +245,7 @@ fn build_children(
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
+    labels: &mut HashMap<NodeId, String>,
     canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
@@ -238,6 +267,7 @@ fn build_children(
             images,
             controls,
             svgs,
+            labels,
             canvases,
             resources,
             child,
@@ -271,6 +301,7 @@ fn build_node(
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
+    labels: &mut HashMap<NodeId, String>,
     canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
@@ -289,7 +320,17 @@ fn build_node(
     // it moves.
     // Control boxes stay out: with the inline heuristic in place they still measured
     // 3.6% against 2.8% without them. Their size needs real line boxes.
-    let mut effective = sheet.style_for(ancestors, &facts);
+    let mut effective = sheet.style_for_with(ancestors, &facts, &parent_style.vars);
+    if std::env::var_os("CORION_TRACE").is_some()
+        && node.attr("class").map(|c| c.contains("wrap")).unwrap_or(false)
+    {
+        eprintln!(
+            "corion: wrap computed width={:?} vars={} inherited={}",
+            effective.width,
+            effective.vars.len(),
+            parent_style.vars.len()
+        );
+    }
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
     effective.inherit_vars_from(parent_style);
@@ -367,7 +408,11 @@ fn build_node(
     ancestors.push(facts_for_children);
     // A table's grid takes the cells directly: rows are hoisted away, because a
     // grid cell has to be a child of the grid.
-    let visible: Vec<&Node> = if effective.display == Display::Table {
+    // An <svg> is a leaf: its shapes are painted by the SVG renderer, not laid out.
+    let is_svg = node.tag.eq_ignore_ascii_case("svg");
+    let visible: Vec<&Node> = if is_svg {
+        Vec::new()
+    } else if effective.display == Display::Table {
         let mut cells = Vec::new();
         for row in &node.children {
             collect_cells(row, &mut cells);
@@ -388,6 +433,7 @@ fn build_node(
             images,
             controls,
             svgs,
+            labels,
             canvases,
             resources,
             child,
@@ -451,6 +497,41 @@ fn build_node(
         }
     }
 
+    // Text becomes its own leaf inside the element, so the element's height is the
+    // text's height and the run is measured exactly once.
+    let has_element_children = !visible.is_empty();
+    if !has_element_children && !node.text.trim().is_empty() {
+        let leaf_style = taffy::Style {
+            display: taffy::Display::Block,
+            size: Size {
+                width: Dimension::auto(),
+                height: Dimension::auto(),
+            },
+            ..Default::default()
+        };
+        if let Ok(leaf) = tree.new_leaf(leaf_style) {
+            // The leaf carries only text properties: the box decorations belong to the
+            // element that owns the text, not to the run inside it.
+            let mut leaf_text_style = effective.clone();
+            leaf_text_style.padding = [0.0; 4];
+            leaf_text_style.margin = [0.0; 4];
+            leaf_text_style.border = 0.0;
+            leaf_text_style.background = tiny_skia::Color::TRANSPARENT;
+            leaf_text_style.radius = 0.0;
+            styles.insert(leaf, leaf_text_style);
+            texts.insert(
+                leaf,
+                TextBox {
+                    text: node.text.trim().to_string(),
+                    style: effective.text_style(),
+                    padding: [0.0; 4],
+                    border: 0.0,
+                },
+            );
+            children.push(leaf);
+        }
+    }
+
     let taffy_style = to_taffy(&effective);
     let id = if children.is_empty() {
         tree.new_leaf(taffy_style).map_err(|e| e.to_string())?
@@ -466,6 +547,14 @@ fn build_node(
     if let Some(svg) = svg_src {
         svgs.insert(id, svg);
     }
+    labels.insert(
+        id,
+        format!(
+            "{}{}",
+            node.tag,
+            node.attr("class").map(|c| format!(".{}", c.split_whitespace().next().unwrap_or(""))).unwrap_or_default()
+        ),
+    );
     if node.tag.eq_ignore_ascii_case("canvas") {
         canvases.push(id);
     }
@@ -492,20 +581,6 @@ fn build_node(
             node.tag,
             children.len(),
             node.text.trim().chars().take(20).collect::<String>()
-        );
-    }
-    // Text goes on an element without element children. Pseudo boxes are added above
-    // and must not count: a heading with ::before still carries its own text.
-    let has_element_children = !visible.is_empty();
-    if !has_element_children && !node.text.trim().is_empty() {
-        texts.insert(
-            id,
-            TextBox {
-                text: node.text.trim().to_string(),
-                style: effective.text_style(),
-                padding: effective.padding,
-                border: effective.border,
-            },
         );
     }
 
