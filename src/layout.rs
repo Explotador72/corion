@@ -465,6 +465,32 @@ fn build_node(
             .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
             .collect()
     };
+    // A run of inline formatting (text, <strong>, <code>, <a>) becomes one text leaf:
+    // as separate flex items the paragraph overflows its card, and as one run it wraps
+    // at the container width the way the browser wraps it.
+    let mut merged_text: Option<String> = None;
+    if is_text_container(&node.tag)
+        && !visible.is_empty()
+        && visible.iter().all(|child| is_text_flow(child))
+    {
+        let mut merged = String::new();
+        for child in &visible {
+            append_text(child, &mut merged);
+        }
+        if !merged.trim().is_empty() {
+            merged_text = Some(merged.trim().to_string());
+        }
+    }
+    let visible: Vec<&Node> = if merged_text.is_some() {
+        Vec::new()
+    } else {
+        visible
+    };
+    let own_text = match &merged_text {
+        Some(merged) => merged.clone(),
+        None => node.text.trim().to_string(),
+    };
+
     let mut children = Vec::new();
     for (child_index, child) in visible.iter().enumerate() {
         if let Some(id) = build_node(
@@ -540,6 +566,11 @@ fn build_node(
 
     // Pseudo boxes: a `::before` goes first, a `::after` last.
     for pseudo in sheet.pseudos_for(ancestors, &facts.clone()) {
+        // An empty pseudo element that is not positioned is decoration with nothing in
+        // it: keeping it makes a grid or a flex row lose a cell.
+        if pseudo.content.is_empty() && pseudo.style.position.is_none() {
+            continue;
+        }
         let box_id = build_pseudo(tree, styles, texts, &pseudo.style, &pseudo.content);
         if pseudo.after {
             children.push(box_id);
@@ -551,11 +582,16 @@ fn build_node(
     // Text becomes its own leaf inside the element, so the element's height is the
     // text's height and the run is measured exactly once.
     let has_element_children = !visible.is_empty();
-    if !has_element_children && !node.text.trim().is_empty() {
+    if !has_element_children && !own_text.is_empty() {
         let leaf_style = taffy::Style {
             display: taffy::Display::Block,
             size: Size {
-                width: Dimension::auto(),
+                // A merged paragraph fills its container so the run wraps there.
+                width: if merged_text.is_some() {
+                    Dimension::percent(1.0)
+                } else {
+                    Dimension::auto()
+                },
                 height: Dimension::auto(),
             },
             ..Default::default()
@@ -573,7 +609,7 @@ fn build_node(
             texts.insert(
                 leaf,
                 TextBox {
-                    text: node.text.trim().to_string(),
+                    text: own_text.clone(),
                     style: effective.text_style(),
                     padding: [0.0; 4],
                     border: 0.0,
@@ -935,6 +971,58 @@ fn collect_cells<'a>(row: &'a Node, out: &mut Vec<&'a Node>) {
 
 
 /// A generated box: no DOM node, only a style and optional text.
+
+/// Elements that flow inside a line of text without breaking it.
+const TEXT_FLOW_TAGS: [&str; 14] = [
+    "strong", "em", "b", "i", "code", "span", "small", "u", "s", "a", "mark", "sub", "sup",
+    "abbr",
+];
+
+
+/// Tags whose content is a run of text: inside them the runs are merged so the words
+/// wrap as a paragraph, which is what a browser paints.
+fn is_text_container(tag: &str) -> bool {
+    matches!(
+        tag.to_ascii_lowercase().as_str(),
+        "p" | "li" | "blockquote" | "figcaption" | "dd" | "dt" | "td" | "th" | "summary"
+            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "button" | "a" | "cite"
+            | "caption" | "legend" | "option" | "small" | "strong" | "em"
+    )
+}
+
+fn is_text_flow(node: &Node) -> bool {
+    let tag = node.tag.to_ascii_lowercase();
+    if tag == "#text" {
+        return true;
+    }
+    if !TEXT_FLOW_TAGS.contains(&tag.as_str()) {
+        return false;
+    }
+    node.children
+        .iter()
+        .all(|child| is_text_flow(child) || stylesheet::is_layout_invisible(&child.tag))
+}
+
+/// The words of a subtree, in order, with the spaces a line needs between runs.
+fn append_text(node: &Node, out: &mut String) {
+    if node.tag == "#text" {
+        if !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
+        }
+        out.push_str(node.text.trim());
+        return;
+    }
+    if !node.text.trim().is_empty() {
+        if !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
+        }
+        out.push_str(node.text.trim());
+    }
+    for child in &node.children {
+        append_text(child, out);
+    }
+}
+
 fn build_pseudo(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
