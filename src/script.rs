@@ -68,6 +68,16 @@ pub fn run_logs(
                 break;
             }
         }
+
+        // Whatever the page drew on a canvas, recorded as operations.
+        if let Ok(records) = ctx.eval::<String, _>("__takeCanvasOps()") {
+            let parsed = crate::canvas::parse(&records);
+            if !parsed.is_empty() {
+                if let Ok(mut document) = document.try_borrow_mut() {
+                    document.canvas = parsed;
+                }
+            }
+        }
         Ok(())
     });
 
@@ -78,7 +88,7 @@ pub fn run_logs(
 
     match result {
         Ok(()) => {
-            let document = Rc::try_unwrap(document)
+            let mut document = Rc::try_unwrap(document)
                 .map_err(|_| "document still borrowed".to_string())?
                 .into_inner();
             Ok((document, logs.borrow().clone()))

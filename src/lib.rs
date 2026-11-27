@@ -4,6 +4,7 @@
 //! text and painting before it owns a window.
 
 pub mod dom;
+pub mod canvas;
 pub mod document;
 pub mod image;
 pub mod layout;
@@ -41,10 +42,22 @@ pub fn render_with(
     background: Color,
     mut resources: Resources,
 ) -> Result<Vec<u8>, String> {
+    render_with_canvas(markup, width, height, background, resources, Vec::new())
+}
+
+/// Same, with the operations a page's canvas recorded.
+pub fn render_with_canvas(
+    markup: &str,
+    width: u32,
+    height: u32,
+    background: Color,
+    mut resources: Resources,
+    canvases: Vec<Vec<canvas::Op>>,
+) -> Result<Vec<u8>, String> {
     let document = dom::parse(markup)?;
     let mut engine = text::TextEngine::new();
     let laid_out = layout::layout_with(&document, width as f32, height as f32, &mut engine, &mut resources)?;
-    let pixmap = paint::paint(&laid_out, width, height, background, &mut engine, &mut resources)?;
+    let pixmap = paint::paint(&laid_out, width, height, background, &mut engine, &mut resources, &canvases)?;
     pixmap.encode_png().map_err(|e| format!("png: {e}"))
 }
 
@@ -130,14 +143,15 @@ pub fn render_file(path: &std::path::Path, width: u32, height: u32) -> Result<Ve
         match script::run(&source, current, fetch) {
             Ok(next) => document = next,
             Err(error) => {
-                eprintln!("corion: page script failed: {}", error.lines().next().unwrap_or(""));
+                eprintln!("corion: page script failed: {error}");
                 document = document::Document::from_markup(&page)?;
             }
         }
     }
 
     let markup = document.to_markup();
-    render_with(&markup, width, height, Color::from_rgba8(0, 0, 0, 255), resources)
+    let canvases = document.canvas.clone();
+    render_with_canvas(&markup, width, height, Color::from_rgba8(0, 0, 0, 255), resources, canvases)
 }
 
 /// Every <script> text in the document, in order.

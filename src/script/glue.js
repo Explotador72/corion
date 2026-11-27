@@ -74,6 +74,28 @@
         holder.innerHTML = __outerHTML(id);
         return holder.firstElementChild;
       },
+      getContext(type) {
+        if (String(type) !== '2d') { return null; }
+        return canvasContext(id);
+      },
+      get value() { return __attr(id, "value") || __text(id) || ""; },
+      set value(text) { __setAttr(id, "value", String(text)); },
+      get checked() { return __attr(id, "checked") !== null; },
+      set checked(flag) { __setAttr(id, "checked", flag ? "" : ""); },
+      get disabled() { return __attr(id, "disabled") !== null; },
+      set disabled(flag) { if (flag) { __setAttr(id, "disabled", ""); } },
+      get placeholder() { return __attr(id, "placeholder") || ""; },
+      set placeholder(text) { __setAttr(id, "placeholder", String(text)); },
+      get src() { return __attr(id, "src") || ""; },
+      set src(text) { __setAttr(id, "src", String(text)); },
+      get href() { return __attr(id, "href") || ""; },
+      set href(text) { __setAttr(id, "href", String(text)); },
+      get id() { return __attr(id, "id") || ""; },
+      set id(text) { __setAttr(id, "id", String(text)); },
+      get width() { return __rect(id)[0]; },
+      set width(value) { __setAttr(id, 'width', String(value)); },
+      get height() { return __rect(id)[1]; },
+      set height(value) { __setAttr(id, 'height', String(value)); },
       click() { dispatch(id, 'click', null); },
       focus() {},
       blur() {},
@@ -97,10 +119,26 @@
           return true;
         },
       },
-      style: {
-        setProperty: function (name, value) { __setStyle(id, name, String(value)); },
-        removeProperty: function (name) { __setStyle(id, name, ""); },
-      },
+      style: new Proxy(
+        {
+          setProperty: function (name, value) { __setStyle(id, name, String(value)); },
+          removeProperty: function (name) { __setStyle(id, name, ""); },
+          getPropertyValue: function () { return ""; },
+          cssText: "",
+        },
+        {
+          set: function (target, key, value) {
+            if (typeof key === "string") {
+              const css = key.replace(/[A-Z]/g, function (letter) { return "-" + letter.toLowerCase(); });
+              __setStyle(id, css, String(value));
+            }
+            return true;
+          },
+          get: function (target, key) {
+            return target[key] === undefined ? "" : target[key];
+          },
+        }
+      ),
     };
 
     node.dataset = new Proxy({}, {
@@ -214,6 +252,15 @@
 
   globalThis.document = {
     body: root,
+    get documentElement() { return root; },
+    get head() {
+      const found = __query("head", -1);
+      return found < 0 ? root : makeNode(found);
+    },
+    get readyState() { return "complete"; },
+    get title() { return __text(root); },
+    set title(value) { __setText(root, String(value)); },
+    createTextNode: function (text) { return makeNode(__createText(String(text))); },
     getElementById: function (id) {
       const found = __query("#" + id, -1);
       return found < 0 ? null : makeNode(found);
@@ -232,6 +279,83 @@
   };
 
   globalThis.window = globalThis;
+
+  // ── canvas 2D ─────────────────────────────────────────────────────
+  // A recorder, not a renderer: every drawing call becomes a line the host can
+  // replay with tiny-skia once layout knows the canvas box.
+  const canvasOps = {};
+
+  function canvasContext(id) {
+    const state = { fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, globalAlpha: 1, font: "10px sans-serif" };
+    const ops = [];
+    const record = function (op, args) {
+      ops.push({
+        op: op,
+        args: args,
+        fill: String(state.fillStyle),
+        stroke: String(state.strokeStyle),
+        line: Number(state.lineWidth) || 1,
+        alpha: state.globalAlpha === undefined ? 1 : Number(state.globalAlpha),
+      });
+    };
+
+    const context = {
+      get fillStyle() { return state.fillStyle; },
+      set fillStyle(value) { state.fillStyle = value; },
+      get strokeStyle() { return state.strokeStyle; },
+      set strokeStyle(value) { state.strokeStyle = value; },
+      get lineWidth() { return state.lineWidth; },
+      set lineWidth(value) { state.lineWidth = value; },
+      get globalAlpha() { return state.globalAlpha; },
+      set globalAlpha(value) { state.globalAlpha = value; },
+      get font() { return state.font; },
+      set font(value) { state.font = value; },
+
+      beginPath: function () { record("beginPath", []); },
+      closePath: function () { record("closePath", []); },
+      moveTo: function (x, y) { record("moveTo", [x, y]); },
+      lineTo: function (x, y) { record("lineTo", [x, y]); },
+      quadraticCurveTo: function (cx, cy, x, y) { record("quadraticCurveTo", [cx, cy, x, y]); },
+      bezierCurveTo: function (c1x, c1y, c2x, c2y, x, y) { record("bezierCurveTo", [c1x, c1y, c2x, c2y, x, y]); },
+      arc: function (x, y, r, start, end) { record("arc", [x, y, r, start, end]); },
+      rect: function (x, y, w, h) { record("rect", [x, y, w, h]); },
+      fill: function () { record("fill", []); },
+      stroke: function () { record("stroke", []); },
+      fillRect: function (x, y, w, h) { record("fillRect", [x, y, w, h]); },
+      strokeRect: function (x, y, w, h) { record("strokeRect", [x, y, w, h]); },
+      clearRect: function (x, y, w, h) { record("clearRect", [x, y, w, h]); },
+      fillText: function (text, x, y) { record("fillText", [String(text), x, y]); },
+      save: function () { record("save", []); },
+      restore: function () { record("restore", []); },
+      translate: function (x, y) { record("translate", [x, y]); },
+      scale: function (x, y) { record("scale", [x, y]); },
+      setTransform: function (a, b, c, d, e, f) { record("setTransform", [a, b, c, d, e, f]); },
+      createLinearGradient: function (x0, y0, x1, y1) {
+        const stops = [];
+        return {
+          addColorStop: function (offset, color) { stops.push([offset, String(color)]); },
+          __gradient: stops,
+          __from: [x0, y0, x1, y1],
+        };
+      },
+      measureText: function (text) { return { width: String(text).length * 6 }; },
+    };
+
+    canvasOps[id] = ops;
+    return context;
+  }
+
+  globalThis.__takeCanvasOps = function () {
+    const out = [];
+    for (const key of Object.keys(canvasOps)) {
+      for (const entry of canvasOps[key]) {
+        out.push([key, entry.op, entry.args.join(","), entry.fill, entry.stroke, entry.line, entry.alpha].join("\\u001f"));
+      }
+    }
+    return out.join("\\u001e");
+  };
+
+
 
   // A Promise-shaped fetch: the host answers synchronously, the API stays async so
   // extension code written against a browser does not need to change.

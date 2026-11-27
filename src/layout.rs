@@ -29,6 +29,8 @@ pub struct Layout {
     pub images: HashMap<NodeId, String>,
     pub controls: HashMap<NodeId, Control>,
     pub svgs: HashMap<NodeId, crate::dom::Node>,
+    /// Canvas boxes, in document order: the painter pairs them with the recorded ops.
+    pub canvases: Vec<NodeId>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
 }
@@ -60,6 +62,7 @@ pub struct Box {
     pub image: Option<String>,
     pub control: Option<Control>,
     pub svg: Option<crate::dom::Node>,
+    pub canvas: bool,
 }
 
 impl Layout {
@@ -86,6 +89,7 @@ impl Layout {
             image: self.images.get(&node).cloned(),
             control: self.controls.get(&node).cloned(),
             svg: self.svgs.get(&node).cloned(),
+            canvas: self.canvases.contains(&node),
         });
         for child in self.tree.children(node).unwrap_or_default() {
             self.walk(child, x, y, out);
@@ -119,6 +123,7 @@ pub fn layout_with(
     let mut images: HashMap<NodeId, String> = HashMap::new();
     let mut controls: HashMap<NodeId, Control> = HashMap::new();
     let mut svgs: HashMap<NodeId, crate::dom::Node> = HashMap::new();
+    let mut canvases: Vec<NodeId> = Vec::new();
     let mut idle = 0usize;
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
@@ -138,6 +143,7 @@ pub fn layout_with(
         &mut images,
         &mut controls,
         &mut svgs,
+        &mut canvases,
         resources,
         node,
         &sheet,
@@ -193,6 +199,7 @@ pub fn layout_with(
         images,
         controls,
         svgs,
+        canvases,
         unsupported: sheet.unsupported,
     })
 }
@@ -204,6 +211,7 @@ fn build_children(
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
+    canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -224,6 +232,7 @@ fn build_children(
             images,
             controls,
             svgs,
+            canvases,
             resources,
             child,
             sheet,
@@ -256,6 +265,7 @@ fn build_node(
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
+    canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -369,6 +379,7 @@ fn build_node(
             images,
             controls,
             svgs,
+            canvases,
             resources,
             child,
             sheet,
@@ -445,6 +456,9 @@ fn build_node(
     }
     if let Some(svg) = svg_src {
         svgs.insert(id, svg);
+    }
+    if node.tag.eq_ignore_ascii_case("canvas") {
+        canvases.push(id);
     }
     if node.tag.eq_ignore_ascii_case("input") {
         let kind = node

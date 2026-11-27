@@ -16,6 +16,7 @@ pub fn paint(
     background: Color,
     engine: &mut TextEngine,
     resources: &mut Resources,
+    canvases: &[Vec<crate::canvas::Op>],
 ) -> Result<Pixmap, String> {
     let mut pixmap = Pixmap::new(width, height).ok_or("cannot allocate the frame buffer")?;
     pixmap.fill(background);
@@ -23,6 +24,7 @@ pub fn paint(
     // z-index first, then the order the boxes were laid out.
     let mut boxes = layout.boxes();
     boxes.sort_by_key(|node| node.style.z_index);
+    let mut drawn_canvas = 0usize;
     for node in boxes {
         let style = &node.style;
         if style.background.alpha() > 0.0 && node.width > 0.0 && node.height > 0.0 {
@@ -55,6 +57,13 @@ pub fn paint(
                 Transform::identity(),
                 None,
             );
+        }
+
+        if node.canvas {
+            if let Some(ops) = canvases.get(drawn_canvas) {
+                crate::canvas::replay(&mut pixmap, ops, node.x, node.y, node.width, node.height, engine);
+            }
+            drawn_canvas += 1;
         }
 
         if let Some(svg) = &node.svg {

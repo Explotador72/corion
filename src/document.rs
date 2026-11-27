@@ -47,11 +47,13 @@ pub fn escape(value: &str) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct Document {
     nodes: Vec<Element>,
+    /// Canvas operations, one list per canvas, in document order.
+    pub canvas: Vec<Vec<crate::canvas::Op>>,
 }
 
 impl Document {
     pub fn new() -> Self {
-        let mut document = Self { nodes: Vec::new() };
+        let mut document = Self { nodes: Vec::new(), canvas: Vec::new() };
         document.push(Element {
             kind: Kind::Element,
             tag: "#document".into(),
