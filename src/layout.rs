@@ -28,6 +28,7 @@ pub struct Layout {
     pub texts: HashMap<NodeId, TextBox>,
     pub images: HashMap<NodeId, String>,
     pub controls: HashMap<NodeId, Control>,
+    pub svgs: HashMap<NodeId, crate::dom::Node>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
 }
@@ -58,6 +59,7 @@ pub struct Box {
     pub text: Option<TextBox>,
     pub image: Option<String>,
     pub control: Option<Control>,
+    pub svg: Option<crate::dom::Node>,
 }
 
 impl Layout {
@@ -83,6 +85,7 @@ impl Layout {
             text: self.texts.get(&node).cloned(),
             image: self.images.get(&node).cloned(),
             control: self.controls.get(&node).cloned(),
+            svg: self.svgs.get(&node).cloned(),
         });
         for child in self.tree.children(node).unwrap_or_default() {
             self.walk(child, x, y, out);
@@ -115,6 +118,8 @@ pub fn layout_with(
     let mut texts: HashMap<NodeId, TextBox> = HashMap::new();
     let mut images: HashMap<NodeId, String> = HashMap::new();
     let mut controls: HashMap<NodeId, Control> = HashMap::new();
+    let mut svgs: HashMap<NodeId, crate::dom::Node> = HashMap::new();
+    let mut idle = 0usize;
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
     let root_facts = stylesheet::NodeFacts {
@@ -132,6 +137,7 @@ pub fn layout_with(
         &mut texts,
         &mut images,
         &mut controls,
+        &mut svgs,
         resources,
         node,
         &sheet,
@@ -186,6 +192,7 @@ pub fn layout_with(
         texts,
         images,
         controls,
+        svgs,
         unsupported: sheet.unsupported,
     })
 }
@@ -196,6 +203,7 @@ fn build_children(
     texts: &mut HashMap<NodeId, TextBox>,
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
+    svgs: &mut HashMap<NodeId, crate::dom::Node>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -215,6 +223,7 @@ fn build_children(
             texts,
             images,
             controls,
+            svgs,
             resources,
             child,
             sheet,
@@ -246,6 +255,7 @@ fn build_node(
     texts: &mut HashMap<NodeId, TextBox>,
     images: &mut HashMap<NodeId, String>,
     controls: &mut HashMap<NodeId, Control>,
+    svgs: &mut HashMap<NodeId, crate::dom::Node>,
     resources: &mut Resources,
     node: &Node,
     sheet: &Stylesheet,
@@ -358,6 +368,7 @@ fn build_node(
             texts,
             images,
             controls,
+            svgs,
             resources,
             child,
             sheet,
@@ -370,6 +381,29 @@ fn build_node(
         }
     }
     ancestors.pop();
+
+    // An <svg> is painted by the SVG renderer: keep its subtree and give it a box.
+    let mut svg_src: Option<crate::dom::Node> = None;
+    if node.tag.eq_ignore_ascii_case("svg") {
+        let attr = |name: &str| node.attr(name).and_then(|value| value.trim_end_matches("px").trim().parse::<f32>().ok());
+        if let Some(width) = attr("width") {
+            if effective.width == Length::Auto {
+                effective.width = Length::Px(width);
+            }
+        }
+        if let Some(height) = attr("height") {
+            if effective.height == Length::Auto {
+                effective.height = Length::Px(height);
+            }
+        }
+        if effective.width == Length::Auto {
+            effective.width = Length::Px(300.0);
+        }
+        if effective.height == Length::Auto {
+            effective.height = Length::Px(150.0);
+        }
+        svg_src = Some(node.clone());
+    }
 
     // An <img> without explicit size takes its intrinsic one.
     let mut image_src: Option<String> = None;
@@ -408,6 +442,9 @@ fn build_node(
 
     if let Some(src) = image_src {
         images.insert(id, src);
+    }
+    if let Some(svg) = svg_src {
+        svgs.insert(id, svg);
     }
     if node.tag.eq_ignore_ascii_case("input") {
         let kind = node

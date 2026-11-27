@@ -57,6 +57,10 @@ pub fn paint(
             );
         }
 
+        if let Some(svg) = &node.svg {
+            crate::svg::render(&mut pixmap, svg, node.x, node.y, node.width, node.height, engine);
+        }
+
         if let Some(src) = &node.image {
             if let Some(source) = resources.pixmap(src) {
                 let (source_width, source_height) = (source.width() as f32, source.height() as f32);
