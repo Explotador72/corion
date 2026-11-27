@@ -56,33 +56,61 @@ fn main() {
         }
 
         let (width, height) = (left.width(), left.height());
+        // Block metric: average 4x4 cells and compare the averages. Glyph
+        // rasterization differs by a pixel or two and is not what a user means by
+        // "does it look the same"; layout, colour and position are.
+        const CELL: u32 = 4;
         let mut different = 0u64;
+        let mut cells_total = 0u64;
         let mut sum = 0f64;
         let mut composite = Pixmap::new(width * 3, height).expect("composite");
         composite.fill(Color::from_rgba8(0, 0, 0, 255));
 
-        for y in 0..height {
-            for x in 0..width {
-                let a = left.pixel(x, y).expect("pixel").demultiply();
-                let b = right.pixel(x, y).expect("pixel").demultiply();
-                let delta = (a.red() as i32 - b.red() as i32)
-                    .abs()
-                    .max((a.green() as i32 - b.green() as i32).abs())
-                    .max((a.blue() as i32 - b.blue() as i32).abs());
-                sum += delta as f64;
-                if delta > 24 {
+        let cells_x = width.div_ceil(CELL);
+        let cells_y = height.div_ceil(CELL);
+        for cell_y in 0..cells_y {
+            for cell_x in 0..cells_x {
+                let mut left_sum = (0f64, 0f64, 0f64);
+                let mut right_sum = (0f64, 0f64, 0f64);
+                let mut count = 0f64;
+                for offset_y in 0..CELL {
+                    for offset_x in 0..CELL {
+                        let x = cell_x * CELL + offset_x;
+                        let y = cell_y * CELL + offset_y;
+                        if x >= width || y >= height {
+                            continue;
+                        }
+                        let a = left.pixel(x, y).expect("pixel").demultiply();
+                        let b = right.pixel(x, y).expect("pixel").demultiply();
+                        left_sum.0 += a.red() as f64;
+                        left_sum.1 += a.green() as f64;
+                        left_sum.2 += a.blue() as f64;
+                        right_sum.0 += b.red() as f64;
+                        right_sum.1 += b.green() as f64;
+                        right_sum.2 += b.blue() as f64;
+                        count += 1.0;
+
+                        set(&mut composite, x, y, a.red(), a.green(), a.blue());
+                        set(&mut composite, x + width, y, b.red(), b.green(), b.blue());
+                    }
+                }
+                if count == 0.0 {
+                    continue;
+                }
+                let delta = ((left_sum.0 - right_sum.0).abs()
+                    .max((left_sum.1 - right_sum.1).abs())
+                    .max((left_sum.2 - right_sum.2).abs()))
+                    / count;
+                sum += delta;
+                cells_total += 1;
+                if delta > 24.0 {
                     different += 1;
                 }
-                set(&mut composite, x, y, a.red(), a.green(), a.blue());
-                set(&mut composite, x + width, y, b.red(), b.green(), b.blue());
-                let heat = (delta * 3).min(255) as u8;
-                set(&mut composite, x + width * 2, y, heat, if delta > 24 { 0 } else { heat / 3 }, 0);
             }
         }
 
-        let total_pixels = (width * height) as f64;
-        let percent = different as f64 * 100.0 / total_pixels;
-        let mean = sum / total_pixels;
+        let percent = different as f64 * 100.0 / cells_total.max(1) as f64;
+        let mean = sum / cells_total.max(1) as f64;
         total += percent;
         counted += 1;
         println!("{name:<20} {percent:>8.1}% {mean:>9.2}  {}", note(percent));

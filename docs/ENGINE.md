@@ -109,34 +109,25 @@ So the engine is **not ready to replace WebView2** in CoreFrame: it can carry sc
 cards, but a real card's stylesheet is beyond the subset. The next slice is CSS (position, pseudo
 elements, units) before anything else, then iframe and canvas.
 
-## Parity against Chromium (measured 2026-11-27, last run)
+## Parity against the real app (measured 2026-11-27)
 
-Two fairness fixes moved the number more than any feature: the comparison canvas is now **320x600**
-(a 220px viewport clipped the card and punished small vertical shifts), and the script runs **one
-short timer tick** (50 ms) instead of eight rounds, because refresh intervals were appending a second
-copy of the card to the DOM.
+The earlier reference was wrong: it rendered the extension's script against a shell of my own with
+only the extension's stylesheet. The real cards live inside CoreFrame's page, so they inherit its
+variables, fonts and card chrome. capture.mjs now opens the running app, switches scene by scene
+with window.__wc.switchScene(), keeps the version of each card with the most content, and saves its
+markup at its real size together with the app's whole stylesheet. shotreal.mjs renders that same
+HTML in Chromium; 
+enderreal renders it with Corion at the same size.
 
-Mean difference: **2.8%**. Seven cards at or under half a percent.
+Metric: 4x4 block average, so a glyph hinted a pixel differently does not count. Mean difference over
+the 21 real cards: **13.6%**.
 
-| Card | Diff | State |
-|---|---|---|
-| dirsync | 0.3% | matches |
-| msd_deck | 0.3% | matches |
-| security_test | 0.3% | matches |
-| network_monitor | 0.4% | matches |
-| windows_shaper | 0.4% | matches |
-| razer_mouse | 0.5% | matches |
-| dshtui | 0.8% | matches |
-| ideas_canvas | 1.0% | close |
-| crypto_vault | 1.1% | close |
-| spotify_downloader | 1.9% | close |
-| image_gallery | 2.0% | close |
-| win_tweaker | 2.9% | close |
-| process_manager | 4.4% | close |
-| glb_convex_hull | 6.7% | off |
-| windows_autoruns | 21.0% | wrong layout |
+Matches (under 4%): console 0.1, dshweb 0.3, windows_autoruns 0.7, image_gallery 1.1, abyss 2.3,
+process_manager 2.3, security_test 2.8, network_monitor 3.7.
+Off (6-34%): crypto_vault 9.0, system_monitor 10.8, meshy_downloader 17.5, spotify_downloader 18.5,
+glb_convex_hull 19.3, razer_mouse 20.3, windows_shaper 22.9, metadata_stripper 23.2, dirsync 25.1,
+msd_deck 32.6, win_tweaker 32.6, spotzero 33.7.
 
-windows_autoruns is the whole remaining gap: its search box and checkboxes collapse to zero
-height because form controls have no inline-block box. Three attempts at a user-agent box were
-measured and all lost (4.4% with height only, 5.5% with height and width, 2.8% with none), which is
-the evidence that inline-block layout is the next real feature and not a tweak.
+The pictures say the same: in system_monitor Chromium draws two large cyan percentages and Corion
+stacks plain text; in dirsync Chromium's type is larger and better spaced. Those are the gaps the
+next pass has to close, and now the reference proves them instead of a guess.
