@@ -135,7 +135,7 @@ var handle = setInterval(function () {
   ticks += 1;
   card.textContent = 'tick ' + ticks;
   if (ticks >= 3) { clearInterval(handle); }
-}, 100);
+}, 10);
 "#;
     let document = Document::from_markup(r#"<div class="widget-extension ext-demo"></div>"#).unwrap();
     let document = script::run(source, document, canned_fetch()).expect("script");
