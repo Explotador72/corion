@@ -71,3 +71,51 @@ pub fn render_document_with(
         resources,
     )
 }
+
+/// Render an HTML file from disk: relative stylesheets are inlined and relative
+/// images resolve against its folder, which is what a person means by "open this
+/// file with the engine".
+pub fn render_file(path: &std::path::Path, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let markup = std::fs::read_to_string(path).map_err(|error| format!("cannot read: {error}"))?;
+    let folder = path.parent().map(|parent| parent.to_path_buf()).unwrap_or_default();
+
+    // <link rel="stylesheet" href="..."> becomes a <style> block when it is local.
+    let mut page = String::with_capacity(markup.len());
+    let mut rest = markup.as_str();
+    while let Some(start) = rest.find("<link") {
+        let Some(end) = rest[start..].find('>').map(|offset| start + offset) else { break };
+        let tag = &rest[start..=end];
+        page.push_str(&rest[..start]);
+        let href = tag
+            .split("href=\"")
+            .nth(1)
+            .and_then(|after| after.split('"').next());
+        let is_stylesheet = tag.contains("stylesheet");
+        match href {
+            Some(href) if is_stylesheet && !href.starts_with("http") && !href.starts_with("data:") => {
+                if let Ok(css) = std::fs::read_to_string(folder.join(href)) {
+                    page.push_str("<style>");
+                    page.push_str(&css);
+                    page.push_str("</style>");
+                }
+            }
+            _ => {}
+        }
+        rest = &rest[end + 1..];
+    }
+    page.push_str(rest);
+
+    let resources = Resources::with_resolver(Box::new(move |src: &str| {
+        if src.starts_with("http") || src.starts_with("data:") {
+            return None;
+        }
+        let candidate = src.trim_start_matches('/');
+        std::fs::read(folder.join(candidate)).ok().or_else(|| {
+            folder
+                .parent()
+                .and_then(|parent| std::fs::read(parent.join(candidate)).ok())
+        })
+    }));
+
+    render_with(&page, width, height, Color::from_rgba8(0, 0, 0, 255), resources)
+}

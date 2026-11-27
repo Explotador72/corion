@@ -25,7 +25,10 @@ impl Node {
     }
 }
 
-const VOID_ELEMENTS: [&str; 8] = ["img", "br", "hr", "input", "meta", "link", "source", "area"];
+const VOID_ELEMENTS: [&str; 15] = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
+    "source", "track", "wbr", "keygen",
+];
 
 /// Elements that never have a closing tag.
 pub fn is_void(tag: &str) -> bool {
@@ -44,6 +47,28 @@ pub fn parse(input: &str) -> Result<Node, String> {
 
     while i < bytes.len() {
         if bytes[i] == '<' {
+            // Declarations (<!doctype ...>) and comments are skipped whole.
+            if bytes[i..].starts_with(&['<', '!', '-', '-']) {
+                let mut cursor = i;
+                while cursor + 3 < bytes.len() && !bytes[cursor..].starts_with(&['-', '-', '>']) {
+                    cursor += 1;
+                }
+                i = (cursor + 3).min(bytes.len());
+                continue;
+            }
+            if bytes[i..].starts_with(&['<', '!']) {
+                i = find(&bytes, i, '>').map(|position| position + 1).unwrap_or(bytes.len());
+                continue;
+            }
+            // Comments are skipped whole.
+            if bytes[i..].starts_with(&['<', '!', '-', '-']) {
+                let mut cursor = i;
+                while cursor + 3 < bytes.len() && !bytes[cursor..].starts_with(&['-', '-', '>']) {
+                    cursor += 1;
+                }
+                i = (cursor + 3).min(bytes.len());
+                continue;
+            }
             // Closing tag.
             if i + 1 < bytes.len() && bytes[i + 1] == '/' {
                 let end = find(&bytes, i, '>').ok_or("unterminated closing tag")?;
@@ -74,6 +99,37 @@ pub fn parse(input: &str) -> Result<Node, String> {
                     children: Vec::new(),
                     text: String::new(),
                 });
+            } else if tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style") {
+                // Raw text: a < inside JavaScript is not a tag.
+                let closing: Vec<char> = format!("</{}", tag.to_ascii_lowercase()).chars().collect();
+                let body = &bytes[end + 1..];
+                let mut stop = body.len();
+                let mut cursor = 0;
+                while cursor + closing.len() <= body.len() {
+                    let matches = closing
+                        .iter()
+                        .enumerate()
+                        .all(|(offset, expected)| body[cursor + offset].to_ascii_lowercase() == *expected);
+                    if matches {
+                        stop = cursor;
+                        break;
+                    }
+                    cursor += 1;
+                }
+                let text: String = body[..stop].iter().collect();
+                stack.last_mut().unwrap().children.push(Node {
+                    tag,
+                    attrs,
+                    children: Vec::new(),
+                    text,
+                });
+                let after = end + 1 + stop;
+                i = if after < bytes.len() {
+                    find(&bytes, after, '>').map(|position| position + 1).unwrap_or(bytes.len())
+                } else {
+                    bytes.len()
+                };
+                continue;
             } else {
                 stack.push(Node {
                     tag,
@@ -100,7 +156,8 @@ pub fn parse(input: &str) -> Result<Node, String> {
     }
 
     if stack.len() != 1 {
-        return Err(format!("{} element(s) left open", stack.len() - 1));
+        let open: Vec<String> = stack.iter().skip(1).map(|node| node.tag.clone()).collect();
+        return Err(format!("{} element(s) left open: {}", open.len(), open.join(", ")));
     }
     Ok(stack.pop().unwrap())
 }

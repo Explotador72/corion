@@ -22,6 +22,10 @@ const DEFAULT_MARKUP: &str = r#"
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("shot") {
+        shot(&args[1..]);
+        return;
+    }
     if args.first().map(String::as_str) != Some("render") {
         usage();
         std::process::exit(2);
@@ -88,6 +92,75 @@ fn main() {
     }
 }
 
+/// corion shot page.html [--out page.png] [--size WxH] [--open]
+///
+/// The way to look at a page with the engine: one PNG of the whole thing, opened
+/// with the system viewer when asked.
+fn shot(args: &[String]) {
+    let Some(input) = args.first().cloned() else {
+        usage();
+        std::process::exit(2);
+    };
+    let mut output: Option<String> = None;
+    let (mut width, mut height) = (1440u32, 900u32);
+    let mut open = false;
+
+    let mut index = 1;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--out" => {
+                output = args.get(index + 1).cloned();
+                index += 2;
+            }
+            "--size" => {
+                if let Some(size) = args.get(index + 1) {
+                    if let Some((w, h)) = size.split_once('x') {
+                        width = w.parse().unwrap_or(width);
+                        height = h.parse().unwrap_or(height);
+                    }
+                }
+                index += 2;
+            }
+            "--open" => {
+                open = true;
+                index += 1;
+            }
+            other => {
+                eprintln!("corion: unknown argument {other}");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    let path = std::path::PathBuf::from(&input);
+    let output = output.unwrap_or_else(|| {
+        let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "corion".into());
+        path.with_file_name(format!("{stem}.corion.png")).to_string_lossy().to_string()
+    });
+
+    let started = std::time::Instant::now();
+    match corion::render_file(&path, width, height) {
+        Ok(png) => {
+            match std::fs::write(&output, png) {
+                Ok(()) => {
+                    println!(
+                        "corion: {input} -> {output} ({width}x{height}, {} ms)",
+                        started.elapsed().as_millis()
+                    );
+                    if open {
+                        let _ = std::process::Command::new("cmd")
+                            .args(["/C", "start", "", &output])
+                            .spawn();
+                    }
+                }
+                Err(error) => eprintln!("corion: cannot write {output}: {error}"),
+            }
+        }
+        Err(error) => eprintln!("corion: {error}"),
+    }
+}
+
 fn usage() {
-    eprintln!("usage: corion render [--in <file.html>] [--out <out.png>] [--size <WxH>]");
+    eprintln!("usage: corion shot <page.html> [--out <png>] [--size WxH] [--open]");
+    eprintln!("       corion render [--in <file.html>] [--out <out.png>] [--size <WxH>]");
 }
