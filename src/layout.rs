@@ -1,21 +1,33 @@
-//! Layout: the DOM is turned into a taffy tree and measured for a viewport.
+//! Layout: the DOM becomes a taffy tree and is measured for a viewport.
 //!
-//! Taffy gives flexbox and grid for free, which is most of what the dashboard
-//! needs: the 12-column grid, the card rows and the toolbar all reduce to flex
-//! or grid containers.
+//! Text is measured through the same engine that will paint it, so a line's
+//! height at layout time is the height it occupies on screen. That is the whole
+//! reason text is not a fixed-size box here.
 
 use std::collections::HashMap;
 
 use taffy::prelude::*;
+use taffy::LayoutOutput;
 
 use crate::dom::Node;
 use crate::style::{self, Align, Direction, Display, Length, Style};
+use crate::text::{TextEngine, TextStyle};
 
 pub struct Layout {
     pub tree: TaffyTree<()>,
     pub root: NodeId,
-    /// Style by node, for the painter (taffy does not carry colours).
     pub styles: HashMap<NodeId, Style>,
+    pub texts: HashMap<NodeId, (String, TextStyle)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Box {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub style: Style,
+    pub text: Option<(String, TextStyle)>,
 }
 
 impl Layout {
@@ -38,6 +50,7 @@ impl Layout {
             width: layout.size.width,
             height: layout.size.height,
             style: self.styles.get(&node).cloned().unwrap_or_default(),
+            text: self.texts.get(&node).cloned(),
         });
         for child in self.tree.children(node).unwrap_or_default() {
             self.walk(child, x, y, out);
@@ -45,71 +58,96 @@ impl Layout {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Box {
-    pub x: f32,
-    pub y: f32,
-    pub width: f32,
-    pub height: f32,
-    pub style: Style,
-}
-
 /// Build and measure a document for a viewport of `width` x `height`.
-pub fn layout(node: &Node, width: f32, height: f32) -> Result<Layout, String> {
+pub fn layout(
+    node: &Node,
+    width: f32,
+    height: f32,
+    engine: &mut TextEngine,
+) -> Result<Layout, String> {
     let mut tree: TaffyTree<()> = TaffyTree::new();
-    let mut styles = HashMap::new();
+    let mut styles: HashMap<NodeId, Style> = HashMap::new();
+    let mut texts: HashMap<NodeId, (String, TextStyle)> = HashMap::new();
 
-    let root = build_children(&mut tree, &mut styles, node)?;
-    tree.compute_layout(
+    let root = build_children(&mut tree, &mut styles, &mut texts, node)?;
+
+    let mut measure = engine;
+    tree.compute_layout_with_measure(
         root,
         Size {
             width: AvailableSpace::Definite(width),
             height: AvailableSpace::Definite(height),
         },
+        |layout_input, node, _context, _style| {
+            let known = layout_input.known_dimensions;
+            let Some((text, style)) = texts.get(&node) else {
+                return LayoutOutput {
+                    size: Size {
+                        width: known.width.unwrap_or(0.0),
+                        height: known.height.unwrap_or(0.0),
+                    },
+                    ..LayoutOutput::HIDDEN
+                };
+            };
+            let available_width = match layout_input.available_space.width {
+                AvailableSpace::Definite(value) => value,
+                _ => known.width.unwrap_or(10_000.0),
+            };
+            let (text_width, text_height) = measure.measure(text, style, available_width);
+            LayoutOutput {
+                size: Size {
+                    width: known.width.unwrap_or(text_width),
+                    height: known.height.unwrap_or(text_height),
+                },
+                ..LayoutOutput::HIDDEN
+            }
+        },
     )
     .map_err(|e| format!("layout failed: {e}"))?;
 
-    Ok(Layout { tree, root, styles })
+    Ok(Layout {
+        tree,
+        root,
+        styles,
+        texts,
+    })
 }
 
-/// The synthetic document root: its children are laid out inside the viewport.
 fn build_children(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
+    texts: &mut HashMap<NodeId, (String, TextStyle)>,
     node: &Node,
 ) -> Result<NodeId, String> {
     let mut children = Vec::new();
     for child in &node.children {
-        children.push(build_node(tree, styles, child)?);
+        children.push(build_node(tree, styles, texts, child)?);
     }
-    if node.tag == "#root" {
-        tree.new_with_children(
-            taffy::Style {
-                display: taffy::Display::Block,
-                size: Size {
-                    width: Dimension::percent(1.0),
-                    height: Dimension::percent(1.0),
-                },
-                ..Default::default()
+    tree.new_with_children(
+        taffy::Style {
+            display: taffy::Display::Block,
+            size: Size {
+                width: Dimension::percent(1.0),
+                height: Dimension::percent(1.0),
             },
-            &children,
-        )
-        .map_err(|e| e.to_string())
-    } else {
-        unreachable!("build_children is only called for the synthetic root")
-    }
+            ..Default::default()
+        },
+        &children,
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn build_node(
     tree: &mut TaffyTree<()>,
     styles: &mut HashMap<NodeId, Style>,
+    texts: &mut HashMap<NodeId, (String, TextStyle)>,
     node: &Node,
 ) -> Result<NodeId, String> {
     let (parsed, _unknown) = style::parse(&node.style());
 
     let mut children = Vec::new();
     for child in &node.children {
-        children.push(build_node(tree, styles, child)?);
+        children.push(build_node(tree, styles, texts, child)?);
     }
 
     let taffy_style = to_taffy(&parsed);
@@ -119,7 +157,13 @@ fn build_node(
         tree.new_with_children(taffy_style, &children)
             .map_err(|e| e.to_string())?
     };
-    styles.insert(id, parsed);
+    styles.insert(id, parsed.clone());
+
+    // Text on a leaf element only: a container's stray text has no box to live in.
+    if children.is_empty() && !node.text.trim().is_empty() {
+        texts.insert(id, (node.text.trim().to_string(), parsed.text_style()));
+    }
+
     Ok(id)
 }
 

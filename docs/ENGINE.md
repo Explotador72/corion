@@ -28,10 +28,24 @@ Measured inventory of what the 21 installed extensions actually use (2026-11-27,
 | # | Scope | Proof |
 |---|---|---|
 | **M1 — boxes** | HTML subset parser, CSS subset (display, flex/grid, gap, size, padding, margin, colour, radius), taffy layout, tiny-skia paint, PNG out | **done**: 6 pixel tests, deterministic bytes |
-| **M2 — text** | Shaping and metrics (cosmic-text or parley), `color`, `font-size`, `font-family`, line breaking, ellipsis, borders | A test that asserts a glyph's ink at a coordinate and a line's height |
-| **M3 — DOM + JS** | DOM API subset (`querySelector`, `classList`, `dataset`, `createElement`, `innerHTML`, events), event loop and timers, QuickJS or Boa bound to it, `fetch` bridged to the host API | An extension's real `script.js` builds its card from an action response |
-| **M4 — hard pixels** | Canvas 2D (charts, xterm), scrolling and clipping, observers, image decoding (`/ext-static`) | `image_gallery` and the chart widget render without a browser |
+| **M2 — text** | cosmic-text shaping and metrics, `color`, `font-size`, `line-height`, wrapping, measure-through-paint | **done**: 4 tests (ink inside the box, width grows with the string, wrapping grows the height, the declared colour is the painted colour) |
+| **M3 — DOM + JS** | Live DOM (create, append, remove, query, classList, dataset, style, innerHTML/text), QuickJS through rquickjs, `fetch` bridged to the host, promise jobs drained | **done**: 5 tests (an extension boot mutates the card, `createElement` builds rows, the mutated document paints, a thrown error carries its message, console output travels with the error) |
+| **M3b — events and timers** | `addEventListener` storage and dispatch, `setTimeout`/`setInterval` with a real loop, `MutationObserver`/`IntersectionObserver` basics | An extension that listens for a click and repaints on a timer |
+| **M4 — hard pixels** | Canvas 2D (charts, xterm), scrolling and clipping, image decoding (`/ext-static`) | `image_gallery` and the chart widget render without a browser |
 | **M5 — a window** | winit window, input, DPI, a process protocol for CoreFrame to drive it, WebView2 kept as the fallback | CoreFrame runs a scene on Corion behind a flag |
+
+## What runs today
+
+```bash
+cargo test                                   # 25 tests: 10 lib, 10 render, 5 script
+cargo run --example card                     # a script builds a card, then it is painted
+cargo run --example boxes                    # the layout dump used to debug text placement
+cargo run -- render --out demo.png --size 640x360
+```
+
+An extension script can already: find the card with `querySelector`, set `.innerHTML`, build nodes
+with `createElement`/`appendChild`, read and write `classList`, `dataset` and `style`, call `fetch`
+and paint the answer. A boot script of that shape runs green in `tests/script.rs`.
 
 ## Rules
 
@@ -46,6 +60,17 @@ Measured inventory of what the 21 installed extensions actually use (2026-11-27,
 - **No fallback inside the engine.** A construct it does not support is an error with the file and
   line, not a silent default: a wrong render that looks plausible is worse than a crash.
 
+## Known gaps (deliberate, in order of pain)
+
+1. **No events or timers.** Listeners are accepted and ignored; `setTimeout` does not exist yet. That
+   is M3b and it is what most extensions do first.
+2. **No CSS inheritance.** `font-size` set on a container does not reach its children; every element
+   declares its own. The dashboard's CSS relies on inheritance heavily.
+3. **No `<style>` sheets.** Only the `style` attribute is read. Extension `style.css` files are not
+   applied, so cards look unstyled even when their script works.
+4. **No images, no canvas, no SVG.** Charts and icons are absent.
+5. **Text on leaf elements only.** A container with both text and children drops its text.
+
 ## Why not Servo or Blitz
 
 - **Servo** is a browser engine: embedding it means shipping a browser (2026: 0.7.x, still filling
@@ -53,4 +78,4 @@ Measured inventory of what the 21 installed extensions actually use (2026-11-27,
 - **Blitz** renders HTML and CSS in Rust but has no JS engine, which is half of what the extensions
   do.
 - Corion takes the third option: the pieces that are already right (taffy for layout, tiny-skia for
-  raster, later QuickJS for JS) and owns the glue and the subset.
+  raster, cosmic-text for shaping, QuickJS for JS) and owns the glue and the subset.

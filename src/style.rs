@@ -7,6 +7,8 @@
 
 use tiny_skia::Color;
 
+use crate::text::TextStyle;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Display {
     Block,
@@ -49,6 +51,9 @@ pub struct Style {
     pub margin: [f32; 4],
     pub background: Color,
     pub radius: f32,
+    pub color: Color,
+    pub font_size: f32,
+    pub line_height: f32,
 }
 
 impl Default for Style {
@@ -65,6 +70,9 @@ impl Default for Style {
             margin: [0.0; 4],
             background: Color::TRANSPARENT,
             radius: 0.0,
+            color: Color::from_rgba8(232, 232, 244, 255),
+            font_size: 13.0,
+            line_height: 16.0,
         }
     }
 }
@@ -115,11 +123,39 @@ pub fn parse(declarations: &str) -> (Style, Vec<String>) {
                 }
             }
             "border-radius" => style.radius = px(value).unwrap_or(0.0),
+            "color" => {
+                if let Some(color) = color_of(value) {
+                    style.color = color;
+                } else {
+                    unknown.push(format!("{name}:{value}"));
+                }
+            }
+            "font-size" => {
+                style.font_size = px(value).unwrap_or(style.font_size);
+                style.line_height = (style.font_size * 1.25).round();
+            }
+            "line-height" => {
+                style.line_height = if let Some(number) = value.parse::<f32>().ok() {
+                    (style.font_size * number).round()
+                } else {
+                    px(value).unwrap_or(style.line_height)
+                };
+            }
             _ => unknown.push(name),
         }
     }
 
     (style, unknown)
+}
+
+impl Style {
+    pub fn text_style(&self) -> TextStyle {
+        TextStyle {
+            font_size: self.font_size,
+            line_height: self.line_height,
+            color: self.color,
+        }
+    }
 }
 
 fn align_of(value: &str, fallback: Align) -> Align {

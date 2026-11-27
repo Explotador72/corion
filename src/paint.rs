@@ -1,31 +1,43 @@
-//! Painting: boxes become pixels.
-//!
-//! Rounded rectangles through tiny-skia, in painter's order (parents before
-//! children). Text, borders and images are not here yet; the milestone table in
-//! docs/ENGINE.md says when each lands and why.
+//! Painting: boxes and text become pixels, in painter's order.
 
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 use crate::layout::Layout;
+use crate::text::TextEngine;
 
 /// Cubic control-point factor for a quarter circle of radius 1.
 const KAPPA: f32 = 0.552_284_8;
 
-pub fn paint(layout: &Layout, width: u32, height: u32, background: Color) -> Result<Pixmap, String> {
+pub fn paint(
+    layout: &Layout,
+    width: u32,
+    height: u32,
+    background: Color,
+    engine: &mut TextEngine,
+) -> Result<Pixmap, String> {
     let mut pixmap = Pixmap::new(width, height).ok_or("cannot allocate the frame buffer")?;
     pixmap.fill(background);
 
     for node in layout.boxes() {
         let style = &node.style;
-        if style.background.alpha() == 0.0 || node.width <= 0.0 || node.height <= 0.0 {
-            continue;
+        if style.background.alpha() > 0.0 && node.width > 0.0 && node.height > 0.0 {
+            let mut paint = Paint::default();
+            paint.set_color(style.background);
+            paint.anti_alias = true;
+            let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
+            pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
-        let mut paint = Paint::default();
-        paint.set_color(style.background);
-        paint.anti_alias = true;
 
-        let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        if let Some((text, text_style)) = &node.text {
+            engine.draw(
+                &mut pixmap,
+                text,
+                text_style,
+                node.x + style.padding[3],
+                node.y + style.padding[0],
+                (node.width - style.padding[1] - style.padding[3]).max(1.0),
+            );
+        }
     }
 
     Ok(pixmap)

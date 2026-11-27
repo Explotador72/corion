@@ -99,3 +99,100 @@ fn a_malformed_document_is_an_error_not_a_guess() {
 fn unused_color_reference() -> Color {
     Color::from_rgba8(0, 0, 0, 0)
 }
+
+// ── milestone 2: text ────────────────────────────────────────────────
+
+/// Count pixels that differ from the background inside a rect.
+fn ink_in(png: &[u8], width: u32, x0: u32, y0: u32, x1: u32, y1: u32) -> usize {
+    let pixmap = tiny_skia::Pixmap::decode_png(png).expect("valid png");
+    let data = pixmap.data();
+    let mut count = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let index = ((y * width + x) * 4) as usize;
+            if data[index] > 8 || data[index + 1] > 8 || data[index + 2] > 8 {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+#[test]
+fn text_paints_ink_inside_its_box() {
+    let png = render(
+        r#"<div style="padding:10px; background:#000000;">
+             <div style="font-size:24px; color:#ffffff;">Corion</div>
+           </div>"#,
+        200,
+        80,
+    );
+    let ink = ink_in(&png, 200, 10, 10, 190, 70);
+    assert!(ink > 50, "expected glyphs, found {ink} painted pixels");
+    // The text must not paint outside its own padding.
+    assert_eq!(ink_in(&png, 200, 0, 0, 200, 4), 0);
+}
+
+#[test]
+fn a_longer_string_needs_more_width() {
+    let narrow = render(
+        r#"<div style="padding:0px; background:#000000;"><div style="font-size:16px; color:#ffffff;">ab</div></div>"#,
+        400,
+        60,
+    );
+    let wide = render(
+        r#"<div style="padding:0px; background:#000000;"><div style="font-size:16px; color:#ffffff;">abababababab</div></div>"#,
+        400,
+        60,
+    );
+    let narrow_ink = ink_in(&narrow, 400, 0, 0, 400, 60);
+    let wide_ink = ink_in(&wide, 400, 0, 0, 400, 60);
+    assert!(wide_ink > narrow_ink, "wide={wide_ink} narrow={narrow_ink}");
+}
+
+#[test]
+fn text_wraps_when_the_box_is_narrow_and_grows_in_height() {
+    let png = render(
+        r#"<div style="width:60px; background:#000000;"><div style="font-size:14px; color:#ffffff;">alpha beta gamma delta epsilon</div></div>"#,
+        200,
+        200,
+    );
+    // Ink on at least two different rows separated by more than one line.
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("valid png");
+    let data = pixmap.data();
+    let mut rows = Vec::new();
+    for y in 0..200u32 {
+        let mut any = false;
+        for x in 0..60u32 {
+            let index = ((y * 200 + x) * 4) as usize;
+            if data[index] > 8 || data[index + 1] > 8 || data[index + 2] > 8 {
+                any = true;
+                break;
+            }
+        }
+        if any {
+            rows.push(y);
+        }
+    }
+    assert!(rows.len() > 20, "expected wrapped lines, got {} ink rows", rows.len());
+    assert!(*rows.last().unwrap() > 20, "text should span more than a line");
+}
+
+#[test]
+fn the_text_colour_is_used() {
+    let png = render(
+        r#"<div style="padding:0px; background:#000000;"><div style="font-size:32px; color:#ff0000;">INK</div></div>"#,
+        160,
+        60,
+    );
+    let pixmap = tiny_skia::Pixmap::decode_png(&png).expect("valid png");
+    let data = pixmap.data();
+    let mut reddish = 0;
+    for index in (0..data.len()).step_by(4) {
+        let (r, g, b) = (data[index], data[index + 1], data[index + 2]);
+        if r > 120 && g < 80 && b < 80 {
+            reddish += 1;
+        }
+    }
+    assert!(reddish > 20, "expected red glyph pixels, found {reddish}");
+}

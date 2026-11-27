@@ -6,7 +6,7 @@ Corion exists because CoreFrame's UI is a grid of cards whose markup and JS come
 every browser engine that can run that contract costs what Chromium costs. Corion is the other trade:
 implement the subset the dashboard and its extensions actually use, and own it.
 
-Status: **milestone 1 works** — markup in, PNG out, six tests. No window, no JS, no text yet.
+Status: **milestone 1 works** â€” markup in, PNG out, six tests. No window, no JS, no text yet.
 
 ```bash
 cargo run -- render --out demo.png --size 640x360
@@ -23,7 +23,7 @@ cargo test
 
 | File | What it does |
 |---|---|
-| `src/dom.rs` | A tab-sized HTML subset parser: the markup CoreFrame generates, and nothing else |
+| `src/dom.rs` | A tab-sized HTML subset parser: the markup CoreFrame generates, and nothing else |\n| `src/document.rs` | The live DOM the scripts mutate: query, append, classList, dataset, style, innerHTML |\n| `src/text.rs` | cosmic-text shaping, measurement and glyph blending |\n| `src/script.rs` | QuickJS plus the host functions the JS glue calls |\n| `src/script/glue.js` | The DOM surface an extension sees, built on those host functions |
 | `src/style.rs` | The CSS subset: display, flex direction, alignment, gap, size, padding, margin, colours, radius |
 | `src/layout.rs` | Taffy (flexbox and grid) behind a tree Corion owns |
 | `src/paint.rs` | tiny-skia: rounded rectangles, painter order |
