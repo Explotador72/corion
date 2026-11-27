@@ -39,7 +39,7 @@ fn walk(node: &Node, sheet: &Stylesheet, ancestors: &mut Vec<NodeFacts>, tag: &s
             let facts = NodeFacts::from_node(child);
             let style = sheet.style_for(ancestors, &facts);
             println!(
-                "{}: display={:?} width={:?} height={:?} bg={:?} border={} font={} radius={}",
+                "{}: display={:?} width={:?} height={:?} bg={:?} border={} font={} radius={} family={:?} family_set={} upper={}",
                 child.tag,
                 style.display,
                 style.width,
@@ -47,7 +47,10 @@ fn walk(node: &Node, sheet: &Stylesheet, ancestors: &mut Vec<NodeFacts>, tag: &s
                 style.background,
                 style.border,
                 style.font_size,
-                style.radius
+                style.radius,
+                style.font_family,
+                style.has_font_family,
+                style.uppercase
             );
             println!("   class={:?}", child.attr("class"));
             return;

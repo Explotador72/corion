@@ -20,6 +20,8 @@ pub struct TextStyle {
     pub weight: u16,
     pub align: crate::style::TextAlign,
     pub opacity: f32,
+    pub family: Option<String>,
+    pub uppercase: bool,
 }
 
 impl Default for TextStyle {
@@ -31,6 +33,8 @@ impl Default for TextStyle {
             weight: 400,
             align: crate::style::TextAlign::Left,
             opacity: 1.0,
+            family: None,
+            uppercase: false,
         }
     }
 }
@@ -122,11 +126,37 @@ impl TextEngine {
         }
     }
 
+    /// Is this family installed?
+    fn has_family(&self, name: &str) -> bool {
+        self.font_system
+            .db()
+            .faces()
+            .any(|face| {
+                face.families
+                    .iter()
+                    .any(|(family, _)| family.to_string().eq_ignore_ascii_case(name))
+            })
+    }
+
     fn buffer(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Buffer {
         let metrics = Metrics::new(style.font_size, style.line_height);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(Some(max_width.max(1.0)), None);
-        let attrs = Attrs::new().weight(cosmic_text::Weight(style.weight));
+        let mut attrs = Attrs::new().weight(cosmic_text::Weight(style.weight));
+        if let Some(family) = &style.family {
+            // The list is a fallback chain: take the first family the system has.
+            for candidate in family.split(',') {
+                let name = candidate.trim().trim_matches('"').trim_matches('\'').trim();
+                if name.is_empty() {
+                    continue;
+                }
+                if self.has_family(name) {
+                    attrs = attrs.family(cosmic_text::Family::Name(name));
+                    break;
+                }
+            }
+        }
+        let text = if style.uppercase { &text.to_uppercase() } else { text };
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer
     }

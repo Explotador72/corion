@@ -44,7 +44,21 @@ fn main() {
             None => markup.clone(),
         };
 
-        match corion::render_with(&body, *width, *height, background, corion::Resources::new()) {
+        // The stylesheet lives in the head of the captured page: keep it, or the
+        // card renders with the engine's defaults.
+        let mut styles = String::new();
+        let mut rest = markup.as_str();
+        while let Some(start) = rest.find("<style>") {
+            let after = &rest[start + 7..];
+            let Some(end) = after.find("</style>") else { break };
+            styles.push_str("<style>");
+            styles.push_str(&after[..end]);
+            styles.push_str("</style>");
+            rest = &after[end + 8..];
+        }
+
+        let page = format!("{styles}{body}");
+        match corion::render_with(&page, *width, *height, background, corion::Resources::new()) {
             Ok(png) => {
                 let path = Path::new(&out_dir).join(format!("{name}.png"));
                 if fs::write(&path, png).is_ok() {

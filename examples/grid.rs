@@ -48,6 +48,8 @@ fn main() {
         weight: 600,
         align: corion::style::TextAlign::Left,
         opacity: 1.0,
+        family: None,
+        uppercase: false,
     };
 
     for (index, name) in names.iter().enumerate() {

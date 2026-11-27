@@ -111,7 +111,15 @@ pub fn layout_with(
     let mut controls: HashMap<NodeId, Control> = HashMap::new();
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
-    let root_style = Style::default();
+    let root_facts = stylesheet::NodeFacts {
+        tag: "#root".into(),
+        class: String::new(),
+        id: None,
+        index: 0,
+        siblings: 1,
+        attrs: std::collections::HashMap::new(),
+    };
+    let root_style = sheet.style_for(&[], &root_facts);
     let root = build_children(
         &mut tree,
         &mut styles,

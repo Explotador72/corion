@@ -87,6 +87,9 @@ pub struct Style {
     pub line_height: f32,
     pub font_weight: u16,
     pub text_align: TextAlign,
+    pub font_family: Option<String>,
+    pub has_font_family: bool,
+    pub uppercase: bool,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -144,6 +147,9 @@ impl Default for Style {
             line_height: 16.0,
             font_weight: 400,
             text_align: TextAlign::Left,
+            font_family: None,
+            has_font_family: false,
+            uppercase: false,
             grid_columns: Vec::new(),
             table_columns: 0,
             inline_row: false,
@@ -208,8 +214,17 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             continue;
         };
         let name = name.trim().to_ascii_lowercase();
-        let value = resolve_vars(value.trim(), &style.vars);
-        let value = value.as_str();
+        let resolved = resolve_vars(value.trim(), &style.vars);
+        // `!important` is a priority marker, not part of the value.
+        let value = resolved
+            .trim_end()
+            .trim_end_matches("!important")
+            .trim_end_matches("!IMPORTANT")
+            .trim_end();
+        let value = value.trim();
+        if name.starts_with("--") {
+            continue;
+        }
         if name.starts_with("--") {
             continue;
         }
@@ -302,6 +317,14 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 };
                 style.has_font_weight = true;
             }
+            "font-family" => {
+                let list = value.trim().to_string();
+                if !list.is_empty() {
+                    style.font_family = Some(list);
+                    style.has_font_family = true;
+                }
+            }
+            "text-transform" => style.uppercase = value.eq_ignore_ascii_case("uppercase"),
             "text-align" => {
                 style.text_align = match value {
                     "center" => TextAlign::Center,
@@ -386,6 +409,13 @@ impl Style {
         if from.has_text_align {
             self.text_align = from.text_align;
             self.has_text_align = true;
+        }
+        if from.has_font_family {
+            self.font_family = from.font_family.clone();
+            self.has_font_family = true;
+        }
+        if from.uppercase {
+            self.uppercase = true;
         }
         for (name, value) in &from.vars {
             self.vars.insert(name.clone(), value.clone());
@@ -500,6 +530,9 @@ impl Style {
         if !self.has_text_align {
             self.text_align = parent.text_align;
         }
+        if !self.has_font_family {
+            self.font_family = parent.font_family.clone();
+        }
     }
 
     pub fn text_style(&self) -> TextStyle {
@@ -510,6 +543,8 @@ impl Style {
             weight: self.font_weight,
             align: self.text_align,
             opacity: self.opacity,
+            family: self.font_family.clone(),
+            uppercase: self.uppercase,
         }
     }
 }

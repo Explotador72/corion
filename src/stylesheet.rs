@@ -37,11 +37,19 @@ impl NodeFacts {
 
     /// Match `tag.a.b#id:pseudo`: every piece present must agree.
     fn matches(&self, part: &str) -> bool {
+        // :root is a selector, not a pseudo-class: it addresses the document root,
+        // and that is where every custom property in the app is declared.
+        if self.tag == "#root" && (part == "html" || part == "body" || part == ":root") {
+            return true;
+        }
         let (body, pseudo) = match part.find(':') {
             Some(position) => (&part[..position], Some(&part[position + 1..])),
             None => (part, None),
         };
 
+        if body == "*" {
+            return true;
+        }
         if let Some(pseudo) = pseudo {
             let ok = match pseudo {
                 "first-child" => self.index == 0,
