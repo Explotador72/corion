@@ -292,6 +292,12 @@ fn build_node(
         if effective.align == Align::Stretch {
             effective.align = Align::Center;
         }
+        // A row of inline items still honours text-align: it moves the whole run.
+        effective.justify = match effective.text_align {
+            style::TextAlign::Right => Align::End,
+            style::TextAlign::Center => Align::Center,
+            style::TextAlign::Left => effective.justify,
+        };
     }
 
     // Rows and cells can appear without a <table> wrapper: a container whose children
