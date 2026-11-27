@@ -288,7 +288,8 @@ fn build_node(
     if effective.display == Display::Block
         && !inline_children.is_empty()
         && inline_children.iter().all(|child| {
-            INLINE_TAGS.contains(&child.tag.to_ascii_lowercase().as_str())
+            let tag = child.tag.to_ascii_lowercase();
+            tag == "#text" || INLINE_TAGS.contains(&tag.as_str())
         })
     {
         effective.display = Display::Flex;

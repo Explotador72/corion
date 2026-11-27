@@ -117,5 +117,37 @@ pub fn render_file(path: &std::path::Path, width: u32, height: u32) -> Result<Ve
         })
     }));
 
-    render_with(&page, width, height, Color::from_rgba8(0, 0, 0, 255), resources)
+    // A browser runs the page's scripts before painting, and a page that reveals its
+    // content from JavaScript needs the same treatment.
+    let mut document = document::Document::from_markup(&page)?;
+    let scripts = collect_scripts(&document);
+    for source in scripts {
+        let fetch: script::FetchFn = Box::new(|_method, url, _body| {
+            Err(format!("no network in a local shot: {url}"))
+        });
+        let current = std::mem::take(&mut document);
+        match script::run(&source, current, fetch) {
+            Ok(next) => document = next,
+            Err(error) => {
+                eprintln!("corion: page script failed: {}", error.lines().next().unwrap_or(""));
+                document = document::Document::from_markup(&page)?;
+            }
+        }
+    }
+
+    let markup = document.to_markup();
+    render_with(&markup, width, height, Color::from_rgba8(0, 0, 0, 255), resources)
+}
+
+/// Every <script> text in the document, in order.
+fn collect_scripts(document: &document::Document) -> Vec<String> {
+    let mut out = Vec::new();
+    for index in 0..document.len() {
+        if let Some(element) = document.get(document::NodeId(index)) {
+            if element.tag.eq_ignore_ascii_case("script") && !element.text.trim().is_empty() {
+                out.push(element.text.clone());
+            }
+        }
+    }
+    out
 }
