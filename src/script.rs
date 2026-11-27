@@ -19,6 +19,16 @@ pub type FetchFn = Box<dyn Fn(&str, &str, &str) -> Result<String, String>>;
 
 /// Run a script against a document; returns the document it leaves behind.
 pub fn run(script: &str, document: Document, fetch: FetchFn) -> Result<Document, String> {
+    run_logs(script, document, fetch).map(|(document, _logs)| document)
+}
+
+/// Same, keeping everything the script wrote to console: the diagnostics an
+/// extension author would expect from the browser console.
+pub fn run_logs(
+    script: &str,
+    document: Document,
+    fetch: FetchFn,
+) -> Result<(Document, Vec<String>), String> {
     let document = Rc::new(RefCell::new(document));
     let fetch = Rc::new(fetch);
     let logs = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -34,6 +44,12 @@ pub fn run(script: &str, document: Document, fetch: FetchFn) -> Result<Document,
         }
         if let Err(error) = ctx.eval::<(), _>(script) {
             return Err(format!("script: {error}: {}", exception_text(&ctx)));
+        }
+        while ctx.execute_pending_job() {}
+
+        // DOMContentLoaded and load, as a browser would fire them.
+        if let Err(error) = ctx.eval::<(), _>("__boot()") {
+            return Err(format!("boot: {error}: {}", exception_text(&ctx)));
         }
         while ctx.execute_pending_job() {}
 
@@ -64,7 +80,7 @@ pub fn run(script: &str, document: Document, fetch: FetchFn) -> Result<Document,
             let document = Rc::try_unwrap(document)
                 .map_err(|_| "document still borrowed".to_string())?
                 .into_inner();
-            Ok(document)
+            Ok((document, logs.borrow().clone()))
         }
         Err(error) => {
             let logs = logs.borrow();
@@ -256,6 +272,101 @@ fn install<'a>(
     .map_err(bind)?;
     globals.set("__log", log_line).map_err(bind)?;
 
+    let dom_children = dom.clone();
+    let children = Function::new(ctx.clone(), move |id: i64| -> Vec<i64> {
+        dom_children
+            .borrow()
+            .get(NodeId(id as usize))
+            .map(|element| element.children.iter().map(|child| child.0 as i64).collect())
+            .unwrap_or_default()
+    })
+    .map_err(bind)?;
+    globals.set("__children", children).map_err(bind)?;
+
+    let dom_sibling = dom.clone();
+    let sibling = Function::new(ctx.clone(), move |id: i64, offset: i64| -> i64 {
+        let document = dom_sibling.borrow();
+        let Some(element) = document.get(NodeId(id as usize)) else { return -1 };
+        let Some(parent) = element.parent else { return -1 };
+        let Some(parent_element) = document.get(parent) else { return -1 };
+        let Some(position) = parent_element.children.iter().position(|child| *child == NodeId(id as usize)) else { return -1 };
+        let target = position as i64 + offset;
+        if target < 0 || target >= parent_element.children.len() as i64 {
+            return -1;
+        }
+        parent_element.children[target as usize].0 as i64
+    })
+    .map_err(bind)?;
+    globals.set("__sibling", sibling).map_err(bind)?;
+
+    let dom_tag = dom.clone();
+    let tag = Function::new(ctx.clone(), move |id: i64| -> String {
+        dom_tag
+            .borrow()
+            .get(NodeId(id as usize))
+            .map(|element| element.tag.clone())
+            .unwrap_or_default()
+    })
+    .map_err(bind)?;
+    globals.set("__tag", tag).map_err(bind)?;
+
+    let dom_matches = dom.clone();
+    let matches = Function::new(ctx.clone(), move |id: i64, selector: String| -> bool {
+        dom_matches.borrow().matches_selector(NodeId(id as usize), &selector)
+    })
+    .map_err(bind)?;
+    globals.set("__matches", matches).map_err(bind)?;
+
+    let dom_rect = dom.clone();
+    let rect = Function::new(ctx.clone(), move |id: i64| -> Vec<f64> {
+        // Layout has not run yet while scripts execute: report the declared size.
+        let document = dom_rect.borrow();
+        let element = document.get(NodeId(id as usize));
+        let style = element.map(|element| element.attrs.get("style").cloned().unwrap_or_default()).unwrap_or_default();
+        let width = parse_px(&style, "width").unwrap_or(0.0);
+        let height = parse_px(&style, "height").unwrap_or(0.0);
+        vec![width as f64, height as f64]
+    })
+    .map_err(bind)?;
+    globals.set("__rect", rect).map_err(bind)?;
+
+    let dom_outer = dom.clone();
+    let outer_html = Function::new(ctx.clone(), move |id: i64| -> String {
+        dom_outer.borrow().outer_html(NodeId(id as usize))
+    })
+    .map_err(bind)?;
+    globals.set("__outerHTML", outer_html).map_err(bind)?;
+
+    let dom_insert = dom.clone();
+    let insert_html = Function::new(ctx.clone(), move |id: i64, html: String| -> String {
+        match dom_insert.borrow_mut().append_html(NodeId(id as usize), &html, false) {
+            Ok(()) => String::new(),
+            Err(error) => error,
+        }
+    })
+    .map_err(bind)?;
+    globals.set("__insertHTML", insert_html).map_err(bind)?;
+
+    let dom_prepend = dom.clone();
+    let prepend_html = Function::new(ctx.clone(), move |id: i64, html: String| -> String {
+        match dom_prepend.borrow_mut().append_html(NodeId(id as usize), &html, true) {
+            Ok(()) => String::new(),
+            Err(error) => error,
+        }
+    })
+    .map_err(bind)?;
+    globals.set("__prependHTML", prepend_html).map_err(bind)?;
+
+    let dom_sibling_html = dom.clone();
+    let sibling_html = Function::new(ctx.clone(), move |id: i64, html: String, after: bool| -> String {
+        match dom_sibling_html.borrow_mut().insert_sibling_html(NodeId(id as usize), &html, after) {
+            Ok(()) => String::new(),
+            Err(error) => error,
+        }
+    })
+    .map_err(bind)?;
+    globals.set("__insertSiblingHTML", sibling_html).map_err(bind)?;
+
     // Events and timers live in the glue; the host only needs the parent chain
     // (for bubbling) and a clock that advances through due timers.
     let dom_parent = dom.clone();
@@ -308,6 +419,17 @@ fn exception_text(ctx: &Ctx<'_>) -> String {
         return text.to_string().unwrap_or_default();
     }
     "<unreadable exception>".to_string()
+}
+
+/// Pull a pixel length out of an inline style string.
+fn parse_px(style: &str, property: &str) -> Option<f32> {
+    for declaration in style.split(';') {
+        let (name, value) = declaration.split_once(':')?;
+        if name.trim().eq_ignore_ascii_case(property) {
+            return value.trim().trim_end_matches("px").trim().parse().ok();
+        }
+    }
+    None
 }
 
 /// Minimal JSON string escaping for the fetch envelope.

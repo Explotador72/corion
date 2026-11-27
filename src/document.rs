@@ -270,6 +270,97 @@ impl Document {
         Ok(())
     }
 
+    /// Does a node match a single compound selector?
+    pub fn matches_selector(&self, id: NodeId, selector: &str) -> bool {
+        let parts: Vec<&str> = selector.split_whitespace().collect();
+        match parts.len() {
+            0 => false,
+            1 => self.matches(id, parts[0]),
+            _ => {
+                // Descendant: the last part on the node, the rest somewhere above.
+                if !self.matches(id, parts[parts.len() - 1]) {
+                    return false;
+                }
+                let mut remaining = parts.len() - 1;
+                let mut current = self.get(id).and_then(|element| element.parent);
+                while let Some(node) = current {
+                    if remaining == 0 {
+                        break;
+                    }
+                    if self.matches(node, parts[remaining - 1]) {
+                        remaining -= 1;
+                    }
+                    current = self.get(node).and_then(|element| element.parent);
+                }
+                remaining == 0
+            }
+        }
+    }
+
+    /// The node itself as markup, closing tag included.
+    pub fn outer_html(&self, id: NodeId) -> String {
+        let mut out = String::new();
+        self.serialize(id, &mut out);
+        out
+    }
+
+    /// Parse html and append (or prepend) its children to a node.
+    pub fn append_html(&mut self, id: NodeId, html: &str, prepend: bool) -> Result<(), String> {
+        let parsed = dom::parse(html)?;
+        let before: Vec<NodeId> = self
+            .get(id)
+            .map(|element| element.children.clone())
+            .unwrap_or_default();
+        for child in &parsed.children {
+            self.append_parsed(id, child);
+        }
+        if prepend {
+            // Move the old children behind the new ones.
+            let after: Vec<NodeId> = self
+                .get(id)
+                .map(|element| element.children.clone())
+                .unwrap_or_default();
+            let new: Vec<NodeId> = after.iter().filter(|child| !before.contains(child)).cloned().collect();
+            let mut ordered: Vec<NodeId> = new.clone();
+            ordered.extend(before.iter().cloned());
+            if let Some(element) = self.get_mut(id) {
+                element.children = ordered;
+            }
+        }
+        Ok(())
+    }
+
+    /// Insert html before or after a node, inside its parent.
+    pub fn insert_sibling_html(&mut self, id: NodeId, html: &str, after: bool) -> Result<(), String> {
+        let parsed = dom::parse(html)?;
+        let Some(parent) = self.get(id).and_then(|element| element.parent) else {
+            return Ok(());
+        };
+        let position = self
+            .get(parent)
+            .and_then(|element| element.children.iter().position(|child| *child == id))
+            .unwrap_or(0);
+        let mut inserted = Vec::new();
+        let mut holder = NodeId(0);
+        for child in &parsed.children {
+            // Parse under a detached holder so the tree stays consistent.
+            let node = self.create("span");
+            self.append(NodeId(0), node);
+            holder = node;
+            self.append_parsed(holder, child);
+            inserted.push(node);
+        }
+        let _ = holder;
+        if let Some(element) = self.get_mut(parent) {
+            let mut index = if after { position + 1 } else { position };
+            for node in inserted {
+                element.children.insert(index.min(element.children.len()), node);
+                index += 1;
+            }
+        }
+        Ok(())
+    }
+
     /// Serialize a node's children back to markup (innerHTML, and the render input).
     pub fn inner_html(&self, id: NodeId) -> String {
         let Some(element) = self.get(id) else {
@@ -399,14 +490,105 @@ impl Document {
         if element.kind != Kind::Element {
             return false;
         }
-        if let Some(class) = part.strip_prefix('.') {
-            return element.class_list().iter().any(|c| *c == class);
+
+        // [attr], [attr=value], [attr="value"] on top of the tag/class/id part.
+        let (base, conditions) = split_attributes(part);
+        for (name, expected) in conditions {
+            let actual = element.attrs.get(&name);
+            match expected {
+                None => {
+                    if actual.is_none() {
+                        return false;
+                    }
+                }
+                Some(expected) => {
+                    if actual.map(|value| value.as_str()) != Some(expected.as_str()) {
+                        return false;
+                    }
+                }
+            }
         }
-        if let Some(name) = part.strip_prefix('#') {
-            return element.attrs.get("id").map(|v| v == name).unwrap_or(false);
+
+        let base = base.trim();
+        if !base.is_empty() {
+            let mut tag = String::new();
+            let mut classes: Vec<String> = Vec::new();
+            let mut id: Option<String> = None;
+            // Walk the selector: `tag`, `.class` and `#id` in any order.
+            let mut buffer = String::new();
+            let mut marker = '\0';
+            for character in base.chars() {
+                if character == '.' || character == '#' {
+                    match marker {
+                        '\0' => tag = buffer.clone(),
+                        '.' => classes.push(buffer.clone()),
+                        '#' => id = Some(buffer.clone()),
+                        _ => {}
+                    }
+                    buffer.clear();
+                    marker = character;
+                } else {
+                    buffer.push(character);
+                }
+            }
+            match marker {
+                '\0' => tag = buffer.clone(),
+                '.' => classes.push(buffer.clone()),
+                '#' => id = Some(buffer.clone()),
+                _ => {}
+            }
+
+            if !tag.is_empty() && element.tag != tag.to_ascii_lowercase() {
+                return false;
+            }
+            if let Some(id) = id {
+                if element.attrs.get("id").map(|value| value.as_str()) != Some(id.as_str()) {
+                    return false;
+                }
+            }
+            for class in classes {
+                if !class.is_empty() && !element.class_list().iter().any(|c| *c == class) {
+                    return false;
+                }
+            }
         }
-        element.tag == part.to_ascii_lowercase()
+        true
     }
+}
+
+
+/// Split div.a[data-x="1"] into (div.a, [(data-x, Some(1))]).
+fn split_attributes(part: &str) -> (String, Vec<(String, Option<String>)>) {
+    let mut base = String::new();
+    let mut conditions = Vec::new();
+    let mut chars = part.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character != '[' {
+            base.push(character);
+            continue;
+        }
+        let mut inside = String::new();
+        for next in chars.by_ref() {
+            if next == ']' {
+                break;
+            }
+            inside.push(next);
+        }
+        let inside = inside.trim();
+        match inside.find('=') {
+            Some(position) => {
+                let name = inside[..position].trim().to_ascii_lowercase();
+                let value = inside[position + 1..]
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'')
+                    .to_string();
+                conditions.push((name, Some(value)));
+            }
+            None => conditions.push((inside.to_ascii_lowercase(), None)),
+        }
+    }
+    (base, conditions)
 }
 
 #[cfg(test)]

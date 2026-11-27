@@ -62,11 +62,12 @@ pub fn parse(input: &str) -> Result<Node, String> {
             }
             let end = find(&bytes, i, '>').ok_or("unterminated tag")?;
             let raw: String = bytes[i + 1..end].iter().collect();
-            // <img ... /> is the same element as <img ...>: drop the self-closing slash.
+            // <path ... /> closes itself, exactly like a void element.
+            let self_closing = raw.trim_end().ends_with('/');
             let raw = raw.trim_end().trim_end_matches('/').trim_end().to_string();
             let (tag, attrs) = parse_tag(&raw)?;
             // Void elements close themselves: <img src=...> is complete markup.
-            if VOID_ELEMENTS.contains(&tag.as_str()) {
+            if self_closing || VOID_ELEMENTS.contains(&tag.as_str()) {
                 stack.last_mut().unwrap().children.push(Node {
                     tag,
                     attrs,
@@ -115,23 +116,69 @@ fn parse_tag(raw: &str) -> Result<(String, Vec<(String, String)>), String> {
     if tag.is_empty() {
         return Err("empty tag".into());
     }
+
     let mut attrs = Vec::new();
-    if let Some(rest) = parts.next() {
-        let mut rest = rest.trim();
-        while !rest.is_empty() {
-            let eq = rest.find('=').ok_or("attribute without =")?;
-            let name = rest[..eq].trim().to_string();
-            let after = rest[eq + 1..].trim_start();
-            let quote = after.chars().next().ok_or("attribute without value")?;
-            if quote != '"' && quote != '\'' {
-                return Err("unquoted attribute value".into());
+    let Some(rest) = parts.next() else {
+        return Ok((tag, attrs));
+    };
+
+    let chars: Vec<char> = rest.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i >= chars.len() {
+            break;
+        }
+        // Attribute name runs to whitespace or '='.
+        let start = i;
+        while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '=' {
+            i += 1;
+        }
+        let name: String = chars[start..i].iter().collect();
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i >= chars.len() || chars[i] != '=' {
+            // Boolean attribute: `disabled`, `hidden`, `checked`.
+            if !name.is_empty() {
+                attrs.push((name, String::new()));
             }
-            let close = after[1..].find(quote).ok_or("unterminated attribute value")?;
-            let value = after[1..1 + close].to_string();
+            continue;
+        }
+        i += 1; // '='
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i >= chars.len() {
+            return Err("attribute without value".into());
+        }
+        let value = if chars[i] == '"' || chars[i] == '\'' {
+            let quote = chars[i];
+            i += 1;
+            let start = i;
+            while i < chars.len() && chars[i] != quote {
+                i += 1;
+            }
+            if i >= chars.len() {
+                return Err("unterminated attribute value".into());
+            }
+            let value: String = chars[start..i].iter().collect();
+            i += 1;
+            value
+        } else {
+            let start = i;
+            while i < chars.len() && !chars[i].is_whitespace() {
+                i += 1;
+            }
+            chars[start..i].iter().collect()
+        };
+        if !name.is_empty() {
             attrs.push((name, value));
-            rest = after[2 + close..].trim();
         }
     }
+
     Ok((tag, attrs))
 }
 

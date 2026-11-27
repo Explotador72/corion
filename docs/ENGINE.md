@@ -79,3 +79,32 @@ and paint the answer. A boot script of that shape runs green in `tests/script.rs
   do.
 - Corion takes the third option: the pieces that are already right (taffy for layout, tiny-skia for
   raster, cosmic-text for shaping, QuickJS for JS) and owns the glue and the subset.
+
+## Readiness against CoreFrame (measured 2026-11-27)
+
+cargo run --example audit -- E:\Documentos\CoreFrame\extensions audit/ boots every installed
+extension's real script.js against a card shell, with the real style.css, and talks to the
+running host over http://127.0.0.1:8420.
+
+**16 of 19 extensions boot and build their card.** What still fails and why:
+
+| Extension | Failure | What it needs |
+|---|---|---|
+| console | document.head.querySelector | a head node in the glue |
+| dshweb | 
+ot a function | iframe loading (it embeds a page) |
+| metadata_stripper | ddEventListener of null | its full card markup, not only the script |
+
+What blocks **visual** parity even when the script runs:
+
+1. **position: relative/absolute** — most extension CSS positions overlays, panels and badges.
+2. **::before / ::after** — icons and separators.
+3. **Units other than px/%** — 
+em, em, calc().
+4. **!important**, white-space: nowrap, overflow: hidden, line-clamp.
+5. **iframe** — dirsync's panel and dshweb are pages in a frame.
+6. **canvas** — charts and the console.
+
+So the engine is **not ready to replace WebView2** in CoreFrame: it can carry scripts and simple
+cards, but a real card's stylesheet is beyond the subset. The next slice is CSS (position, pseudo
+elements, units) before anything else, then iframe and canvas.

@@ -21,6 +21,62 @@
       remove() { __remove(id); },
       getAttribute(name) { return __attr(id, name); },
       setAttribute(name, value) { __setAttr(id, name, String(value)); },
+      get parentElement() { const p = __parent(id); return p < 0 ? null : makeNode(p); },
+      get parentNode() { return this.parentElement; },
+      get children() { return __children(id).map(makeNode); },
+      get firstElementChild() { const kids = __children(id); return kids.length ? makeNode(kids[0]) : null; },
+      get lastElementChild() { const kids = __children(id); return kids.length ? makeNode(kids[kids.length - 1]) : null; },
+      get nextElementSibling() { const s = __sibling(id, 1); return s < 0 ? null : makeNode(s); },
+      get previousElementSibling() { const s = __sibling(id, -1); return s < 0 ? null : makeNode(s); },
+      get tagName() { return (__tag(id) || '').toUpperCase(); },
+      matches(selector) { return __matches(id, selector); },
+      closest(selector) {
+        let current = id;
+        while (current >= 0) {
+          if (__matches(current, selector)) { return makeNode(current); }
+          current = __parent(current);
+        }
+        return null;
+      },
+      getBoundingClientRect() {
+        const rect = __rect(id);
+        return { x: 0, y: 0, width: rect[0], height: rect[1], top: 0, left: 0, right: rect[0], bottom: rect[1] };
+      },
+      get offsetWidth() { return __rect(id)[0]; },
+      get offsetHeight() { return __rect(id)[1]; },
+      get clientWidth() { return __rect(id)[0]; },
+      get clientHeight() { return __rect(id)[1]; },
+      get outerHTML() { return __outerHTML(id); },
+      append() {
+        for (let i = 0; i < arguments.length; i++) {
+          const child = arguments[i];
+          if (child && typeof child.__id === 'number') { __append(id, child.__id); }
+        }
+      },
+      appendChild(child) { __append(id, child.__id); return child; },
+      removeChild(child) { __remove(child.__id); return child; },
+      replaceChildren() {
+        const kids = __children(id);
+        for (let i = 0; i < kids.length; i++) { __remove(kids[i]); }
+        for (let i = 0; i < arguments.length; i++) {
+          const child = arguments[i];
+          if (child && typeof child.__id === 'number') { __append(id, child.__id); }
+        }
+      },
+      insertAdjacentHTML(position, html) {
+        const where = String(position || 'beforeend');
+        if (where === 'afterbegin') { __prependHTML(id, String(html)); }
+        else if (where === 'beforebegin' || where === 'afterend') { __insertSiblingHTML(id, String(html), where === 'afterend'); }
+        else { __insertHTML(id, String(html)); }
+      },
+      cloneNode() {
+        const holder = document.createElement('div');
+        holder.innerHTML = __outerHTML(id);
+        return holder.firstElementChild;
+      },
+      click() { dispatch(id, 'click', null); },
+      focus() {},
+      blur() {},
       addEventListener(type, handler) { listen(id, type, handler); },
       removeEventListener(type, handler) { removeListener(id, type, handler); },
       dispatchEvent(type, detail) { return dispatch(id, type, detail); },
@@ -202,6 +258,25 @@
         json: function () { return Promise.resolve(JSON.parse(text)); },
       });
     });
+  };
+
+  // The host calls this after the script: a browser fires these before anything
+  // the page waited for.
+  // QuickJS has no rejection tracker through this binding: wrap then() so a broken
+  // extension shows up as a log line instead of disappearing.
+  const originalThen = Promise.prototype.then;
+  Promise.prototype.then = function (onFulfilled, onRejected) {
+    return originalThen.call(this, onFulfilled, function (error) {
+      __log('unhandled rejection: ' + (error && error.stack ? error.stack : error));
+      if (typeof onRejected === 'function') { return onRejected(error); }
+      throw error;
+    });
+  };
+
+  globalThis.__boot = function () {
+    document.dispatchEvent('DOMContentLoaded');
+    if (typeof globalThis.onload === 'function') { globalThis.onload(); }
+    document.dispatchEvent('load');
   };
 
   globalThis.console = {
