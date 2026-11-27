@@ -361,6 +361,32 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "grid-template-columns" => style.grid_columns = tracks(value),
             "flex" => {
                 let parts: Vec<&str> = value.split_whitespace().collect();
+                // The keywords are not numbers: lex: none is 0 0 auto, and turning
+                // it into basis 0 is what collapsed every logo.
+                match parts.first().copied() {
+                    Some("none") => {
+                        style.flex_grow = 0.0;
+                        style.flex_shrink = 0.0;
+                        style.flex_basis = Length::Auto;
+                        style.has_flex = true;
+                        continue;
+                    }
+                    Some("auto") => {
+                        style.flex_grow = 1.0;
+                        style.flex_shrink = 1.0;
+                        style.flex_basis = Length::Auto;
+                        style.has_flex = true;
+                        continue;
+                    }
+                    Some("initial") => {
+                        style.flex_grow = 0.0;
+                        style.flex_shrink = 1.0;
+                        style.flex_basis = Length::Auto;
+                        style.has_flex = true;
+                        continue;
+                    }
+                    _ => {}
+                }
                 match parts.len() {
                     1 => {
                         let grow: f32 = parts[0].parse().unwrap_or(0.0);
@@ -391,6 +417,26 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     "relative" => Some(Position::Relative),
                     "fixed" | "sticky" => Some(Position::Absolute),
                     _ => Some(Position::Relative),
+                }
+            }
+            "inset" => {
+                let values: Vec<f32> = value
+                    .split_whitespace()
+                    .filter_map(px)
+                    .collect();
+                match values.len() {
+                    1 => style.inset = [Some(values[0]); 4],
+                    2 => style.inset = [Some(values[0]), Some(values[1]), Some(values[0]), Some(values[1])],
+                    3 => style.inset = [Some(values[0]), Some(values[1]), Some(values[2]), Some(values[1])],
+                    4 => {
+                        style.inset = [
+                            Some(values[0]),
+                            Some(values[1]),
+                            Some(values[2]),
+                            Some(values[3]),
+                        ]
+                    }
+                    _ => {}
                 }
             }
             "top" => style.inset[0] = px(value),

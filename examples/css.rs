@@ -20,6 +20,9 @@ fn main() {
             println!(".wrap declarations = {:?}", rule.declarations);
             println!(".wrap width = {:?}", rule.style.width);
         }
+        if rule.parts.iter().any(|part| part == ".hero") {
+            println!(".hero tracks = {:?}", rule.style.grid_columns);
+        }
         if rule.parts.iter().any(|part| part == ":root") {
             println!(":root vars = {:?}", rule.style.vars);
         }

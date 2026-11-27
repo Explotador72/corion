@@ -30,6 +30,7 @@ pub struct Layout {
     pub controls: HashMap<NodeId, Control>,
     pub svgs: HashMap<NodeId, crate::dom::Node>,
     pub labels: HashMap<NodeId, String>,
+    pub leaf_sizes: HashMap<NodeId, (f32, f32)>,
     /// Canvas boxes, in document order: the painter pairs them with the recorded ops.
     pub canvases: Vec<NodeId>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
@@ -95,6 +96,12 @@ impl Layout {
         let x = dx + layout.location.x;
         let y = dy + layout.location.y;
         let style = self.styles.get(&node).cloned().unwrap_or_default();
+        if std::env::var_os("CORION_TRACE").is_some() && self.labels.get(&node).map(|l| l == "svg").unwrap_or(false) {
+            eprintln!(
+                "corion: svg layout {:?}x{:?} declared {:?}x{:?}",
+                layout.size.width, layout.size.height, style.width, style.height
+            );
+        }
         out.push(Box {
             x,
             y,
@@ -152,6 +159,7 @@ pub fn layout_with(
     let mut controls: HashMap<NodeId, Control> = HashMap::new();
     let mut svgs: HashMap<NodeId, crate::dom::Node> = HashMap::new();
     let mut labels: HashMap<NodeId, String> = HashMap::new();
+    let mut leaf_sizes: HashMap<NodeId, (f32, f32)> = HashMap::new();
     let mut canvases: Vec<NodeId> = Vec::new();
     let mut idle = 0usize;
 
@@ -181,6 +189,7 @@ pub fn layout_with(
         &mut controls,
         &mut svgs,
         &mut labels,
+        &mut leaf_sizes,
         &mut canvases,
         resources,
         node,
@@ -202,10 +211,13 @@ pub fn layout_with(
                 eprintln!("corion: measure-call node={:?} texts={}", node, texts.len());
             }
             let Some(text_box) = texts.get(&node) else {
+                // A leaf without text keeps the size its style declares: an <svg> is a
+                // leaf, and answering zero here collapsed every icon.
+                let (width, height) = leaf_sizes.get(&node).copied().unwrap_or((0.0, 0.0));
                 return LayoutOutput {
                     size: Size {
-                        width: known.width.unwrap_or(0.0),
-                        height: known.height.unwrap_or(0.0),
+                        width: known.width.unwrap_or(width),
+                        height: known.height.unwrap_or(height),
                     },
                     ..LayoutOutput::HIDDEN
                 };
@@ -258,6 +270,7 @@ pub fn layout_with(
         controls,
         svgs,
         labels,
+        leaf_sizes,
         canvases,
         unsupported: sheet.unsupported,
     })
@@ -271,6 +284,7 @@ fn build_children(
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
     labels: &mut HashMap<NodeId, String>,
+    leaf_sizes: &mut HashMap<NodeId, (f32, f32)>,
     canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
@@ -293,6 +307,7 @@ fn build_children(
             controls,
             svgs,
             labels,
+            leaf_sizes,
             canvases,
             resources,
             child,
@@ -327,6 +342,7 @@ fn build_node(
     controls: &mut HashMap<NodeId, Control>,
     svgs: &mut HashMap<NodeId, crate::dom::Node>,
     labels: &mut HashMap<NodeId, String>,
+    leaf_sizes: &mut HashMap<NodeId, (f32, f32)>,
     canvases: &mut Vec<NodeId>,
     resources: &mut Resources,
     node: &Node,
@@ -459,6 +475,7 @@ fn build_node(
             controls,
             svgs,
             labels,
+            leaf_sizes,
             canvases,
             resources,
             child,
@@ -486,6 +503,12 @@ fn build_node(
             if effective.height == Length::Auto {
                 effective.height = Length::Px(height);
             }
+        }
+        if std::env::var_os("CORION_TRACE").is_some() {
+            eprintln!(
+                "corion: svg width={:?} height={:?} shrink={} parent_row={}",
+                effective.width, effective.height, effective.flex_shrink, parent_style.inline_row
+            );
         }
         // A logo is not allowed to be squeezed by the row it sits in.
         effective.flex_shrink = 0.0;
@@ -560,7 +583,31 @@ fn build_node(
         }
     }
 
+    if std::env::var_os("CORION_TRACE").is_some() && node.attr("class").map(|c| c.contains("hero")).unwrap_or(false) {
+        let taffy_style = to_taffy(&effective);
+        eprintln!(
+            "corion: hero display={:?} columns={} rows={} auto_flow={:?}",
+            effective.display,
+            taffy_style.grid_template_columns.len(),
+            taffy_style.grid_template_rows.len(),
+            taffy_style.grid_auto_flow
+        );
+    }
+    if std::env::var_os("CORION_TRACE").is_some() && parent_style.display == Display::Grid {
+        eprintln!(
+            "corion: grid child index={} <{}> class={:?}",
+            index,
+            node.tag,
+            node.attr("class")
+        );
+    }
     let taffy_style = to_taffy(&effective);
+    if std::env::var_os("CORION_TRACE").is_some() && node.tag.eq_ignore_ascii_case("svg") {
+        eprintln!(
+            "corion: svg taffy size={:?}x{:?} shrink={} basis={:?}",
+            taffy_style.size.width, taffy_style.size.height, taffy_style.flex_shrink, taffy_style.flex_basis
+        );
+    }
     let id = if children.is_empty() {
         tree.new_leaf(taffy_style).map_err(|e| e.to_string())?
     } else {
@@ -575,6 +622,14 @@ fn build_node(
     if let Some(svg) = svg_src {
         svgs.insert(id, svg);
     }
+    let viewport = VIEWPORT.with(|cell| cell.get());
+    leaf_sizes.insert(
+        id,
+        (
+            length_px(effective.width, viewport.0),
+            length_px(effective.height, viewport.1),
+        ),
+    );
     labels.insert(
         id,
         format!(
@@ -623,6 +678,20 @@ fn intersect(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> (f32, f32, f32
     let right = (a.0 + a.2).min(b.0 + b.2);
     let bottom = (a.1 + a.3).min(b.1 + b.3);
     (x, y, (right - x).max(0.0), (bottom - y).max(0.0))
+}
+
+
+/// A length as pixels, for the measure function.
+fn length_px(length: Length, basis: f32) -> f32 {
+    match length {
+        Length::Auto => 0.0,
+        Length::Px(value) => value,
+        Length::Percent(value) => basis * value / 100.0,
+        Length::Vw(value) => VIEWPORT.with(|cell| cell.get()).0 * value / 100.0,
+        Length::Vh(value) => VIEWPORT.with(|cell| cell.get()).1 * value / 100.0,
+        Length::Vmin(value) => VIEWPORT.with(|cell| cell.get()).0.min(VIEWPORT.with(|cell| cell.get()).1) * value / 100.0,
+        Length::Vmax(value) => VIEWPORT.with(|cell| cell.get()).0.max(VIEWPORT.with(|cell| cell.get()).1) * value / 100.0,
+    }
 }
 
 fn to_taffy(style: &Style) -> taffy::Style {

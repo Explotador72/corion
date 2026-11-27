@@ -1,0 +1,3 @@
+div></header><main class="wrap" id="main"><section aria-labelledby="hero-title" class="hero"><div class="parchment reveal is-in"><span class="ribbon">Aviso a navegantes</span><h2 id="hero-title">Cartas de marear para un motor nuevo</h2><p class="hero__lede">Esta página es una prueba de navegación:<strong>todo el adorno es CSS y SVG en línea</strong>,
+        sin una sola petición de red. Si el motor a medio construir la pinta y la deja
+        interactiva, va por buen camino.
