@@ -398,7 +398,20 @@ impl Document {
             return;
         };
         if element.kind == Kind::Text {
-            out.push_str(&escape(&element.text));
+            // Inside <style> or <script> the text is code, not markup.
+            let raw = element
+                .parent
+                .and_then(|parent| self.get(parent))
+                .map(|parent| {
+                    let tag = parent.tag.to_ascii_lowercase();
+                    tag == "style" || tag == "script" || tag == "textarea"
+                })
+                .unwrap_or(false);
+            if raw {
+                out.push_str(&element.text);
+            } else {
+                out.push_str(&escape(&element.text));
+            }
             return;
         }
         out.push('<');
@@ -414,7 +427,12 @@ impl Document {
         }
         out.push('>');
         if !element.text.is_empty() {
-            out.push_str(&escape(&element.text));
+            let tag = element.tag.to_ascii_lowercase();
+            if tag == "style" || tag == "script" || tag == "textarea" {
+                out.push_str(&element.text);
+            } else {
+                out.push_str(&escape(&element.text));
+            }
         }
         for child in element.children.clone() {
             self.serialize(child, out);

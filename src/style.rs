@@ -90,6 +90,8 @@ pub struct Style {
     pub border_color: Color,
     pub background: Color,
     pub radius: f32,
+    /// A percentage radius: 50% turns a square into a circle.
+    pub radius_percent: Option<f32>,
     pub opacity: f32,
     pub content_box: bool,
     pub color: Color,
@@ -155,6 +157,7 @@ impl Default for Style {
             border_color: Color::TRANSPARENT,
             background: Color::TRANSPARENT,
             radius: 0.0,
+            radius_percent: None,
             opacity: 1.0,
             content_box: true,
             color: Color::from_rgba8(232, 232, 244, 255),
@@ -317,7 +320,14 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     unknown.push(format!("{name}:{value}"));
                 }
             }
-            "border-radius" => { style.radius = px(value).unwrap_or(0.0); style.has_radius = true; }
+            "border-radius" => {
+                style.has_radius = true;
+                if let Some(percent) = value.trim().strip_suffix('%') {
+                    style.radius_percent = Some(percent.trim().parse().unwrap_or(0.0));
+                } else {
+                    style.radius = px(value).unwrap_or(0.0);
+                }
+            }
             "opacity" => { style.opacity = value.parse::<f32>().unwrap_or(1.0).clamp(0.0, 1.0); style.has_opacity = true; }
             "color" => {
                 if let Some(color) = color_of(value) {

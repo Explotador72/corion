@@ -1,0 +1,6 @@
+'=================\n   6. Artículos, blockquote y código\n   =='
+'--brass);text-transform:uppercase}\nblockquote{\n  margin:1.2r'
+'le:italic;color:var(--ink-soft);\n}\nblockquote::before{\n  con'
+'brass);opacity:.55;line-height:1\n}\nblockquote footer{margin-'
+'ando no existan.\n      </p>\n      <blockquote cite="https://'
+'ap.</abbr> Morgan</footer>\n      </blockquote>\n      <div cl'

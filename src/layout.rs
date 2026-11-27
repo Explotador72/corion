@@ -222,6 +222,31 @@ pub fn layout_with(
                     ..LayoutOutput::HIDDEN
                 };
             };
+            // A grid or flex track asks for min-content: for text that is the longest
+            // word, and answering with the whole line makes the track overflow.
+            if matches!(layout_input.available_space.width, AvailableSpace::MinContent) {
+                if let Some(text_box) = texts.get(&node) {
+                    let widest = text_box
+                        .text
+                        .split_whitespace()
+                        .map(|word| {
+                            measure_engine
+                                .measure(word, &text_box.style, 10_000.0)
+                                .0
+                        })
+                        .fold(0.0_f32, f32::max);
+                    return LayoutOutput {
+                        size: Size {
+                            width: known.width.unwrap_or(widest),
+                            height: known
+                                .height
+                                .unwrap_or(text_box.style.line_height.max(1.0)),
+                        },
+                        ..LayoutOutput::HIDDEN
+                    };
+                }
+            }
+
             let available_width = match layout_input.available_space.width {
                 // A container that collapsed to zero must not turn every glyph into
                 // its own line: fall back to the viewport.
@@ -973,9 +998,10 @@ fn collect_cells<'a>(row: &'a Node, out: &mut Vec<&'a Node>) {
 /// A generated box: no DOM node, only a style and optional text.
 
 /// Elements that flow inside a line of text without breaking it.
-const TEXT_FLOW_TAGS: [&str; 14] = [
+const TEXT_FLOW_TAGS: [&str; 30] = [
     "strong", "em", "b", "i", "code", "span", "small", "u", "s", "a", "mark", "sub", "sup",
-    "abbr",
+    "abbr", "dfn", "ins", "del", "var", "samp", "kbd", "q", "cite", "time", "data", "bdi",
+    "wbr", "tt", "big", "font", "output",
 ];
 
 

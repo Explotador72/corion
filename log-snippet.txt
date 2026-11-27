@@ -1,0 +1,3 @@
+v><article class="parchment log-entry"><p class="meta-line"><time datetime="2026-11-27T06:12">27 nov · 06:12</time>·<data value="mar-gruesa">mar gruesa</data>·<small>viento<abbr title="noroeste">NO</abbr>fuerza 6</small></p><h3>Se avistó tierra a babor</h3><p>La guardia de<em>proa</em>juró ver un faro donde ayer solo había niebla.
+            El<dfn title="Instrumento para medir la altura de los astros">astrolabio</dfn>marcó<s>once</s><ins>doce</ins>grados y el<var>rumbo</var>quedó fijado en<samp>N 12° O</samp>. Recogemos velas y esperamos.</p><pre><code>{
+  &quot;vigia&quo

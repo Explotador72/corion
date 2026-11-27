@@ -31,7 +31,7 @@ pub fn paint(
             let mut paint = Paint::default();
             paint.set_color(style.background);
             paint.anti_alias = true;
-            let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
+            let path = rounded_rect(node.x, node.y, node.width, node.height, radius_of(style, node.width, node.height));
             pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
 
@@ -45,7 +45,7 @@ pub fn paint(
                 node.y + inset,
                 (node.width - style.border).max(1.0),
                 (node.height - style.border).max(1.0),
-                (style.radius - inset).max(0.0),
+                (radius_of(style, node.width, node.height) - inset).max(0.0),
             );
             pixmap.stroke_path(
                 &path,
@@ -86,7 +86,7 @@ pub fn paint(
                     let mut paint = Paint::default();
                     paint.shader = pattern;
                     paint.anti_alias = true;
-                    let path = rounded_rect(node.x, node.y, node.width, node.height, style.radius);
+                    let path = rounded_rect(node.x, node.y, node.width, node.height, radius_of(style, node.width, node.height));
                     pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
                 }
             }
@@ -154,6 +154,14 @@ pub fn paint(
 }
 
 /// A rect path, with quarter-circle corners when the radius is meaningful.
+/// The corner radius in pixels, resolving a percentage against the box.
+fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
+    match style.radius_percent {
+        Some(percent) => width.min(height) * percent / 100.0,
+        None => style.radius,
+    }
+}
+
 fn rounded_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> tiny_skia::Path {
     let raw_radius = radius.clamp(0.0, width.min(height) / 2.0);
     let mut builder = PathBuilder::new();
