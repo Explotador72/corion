@@ -217,7 +217,7 @@ fn find(chars: &[char], from: usize, needle: char) -> Option<usize> {
 }
 
 /// The entities a page's text actually uses: `&quot;`, `&amp;`, numeric codes.
-fn decode_entities(text: &str) -> String {
+pub fn decode_entities(text: &str) -> String {
     if !text.contains('&') {
         return text.to_string();
     }

@@ -170,8 +170,10 @@ pub fn layout_with(
                 };
             };
             let available_width = match layout_input.available_space.width {
-                AvailableSpace::Definite(value) => value,
-                _ => known.width.unwrap_or(10_000.0),
+                // A container that collapsed to zero must not turn every glyph into
+                // its own line: fall back to the viewport.
+                AvailableSpace::Definite(value) if value >= 8.0 => value,
+                _ => known.width.filter(|width| *width >= 8.0).unwrap_or(10_000.0),
             };
             let (text_width, text_height) =
                 measure_engine.measure(&text_box.text, &text_box.style, available_width);
@@ -290,6 +292,9 @@ fn build_node(
     effective.inherit_text_from(parent_style);
 
     if effective.display == Display::None {
+        if std::env::var_os("CORION_TRACE").is_some() {
+            eprintln!("corion: hidden <{}> class={:?}", node.tag, node.attr("class"));
+        }
         return Ok(None);
     }
 
@@ -477,8 +482,18 @@ fn build_node(
         }
     }
 
-    // Text on a leaf element only: a container's stray text has no box to live in.
-    if children.is_empty() && !node.text.trim().is_empty() {
+    if std::env::var_os("CORION_TRACE").is_some() && !node.text.trim().is_empty() {
+        eprintln!(
+            "corion: text <{}> children={} text={:?}",
+            node.tag,
+            children.len(),
+            node.text.trim().chars().take(20).collect::<String>()
+        );
+    }
+    // Text goes on an element without element children. Pseudo boxes are added above
+    // and must not count: a heading with ::before still carries its own text.
+    let has_element_children = !visible.is_empty();
+    if !has_element_children && !node.text.trim().is_empty() {
         texts.insert(
             id,
             TextBox {

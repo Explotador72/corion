@@ -12,7 +12,12 @@ fn main() {
 
     let document = dom::parse(&markup).expect("markup");
     let mut engine = text::TextEngine::new();
-    let laid_out = layout::layout(&document, 420.0, 220.0, &mut engine).expect("layout");
+    let size = std::env::args().nth(2).unwrap_or_else(|| "420x220".into());
+    let (width, height) = size
+        .split_once('x')
+        .map(|(w, h)| (w.parse().unwrap_or(420.0), h.parse().unwrap_or(220.0)))
+        .unwrap_or((420.0, 220.0));
+    let laid_out = layout::layout(&document, width, height, &mut engine).expect("layout");
 
     for node in laid_out.boxes() {
         let label = node

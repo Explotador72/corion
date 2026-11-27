@@ -109,6 +109,19 @@ impl Document {
             }
             return parent;
         }
+        // A text node stays text: serialising it as a tag would lose the page.
+        if node.tag == "#text" {
+            let id = self.push(Element {
+                kind: Kind::Text,
+                tag: "#text".into(),
+                attrs: std::collections::HashMap::new(),
+                text: node.text.clone(),
+                parent: None,
+                children: Vec::new(),
+            });
+            self.append(parent, id);
+            return id;
+        }
         let element = Element {
             kind: Kind::Element,
             tag: node.tag.clone(),

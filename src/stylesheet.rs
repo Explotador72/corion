@@ -231,7 +231,9 @@ impl Stylesheet {
                             .split_whitespace()
                             .map(|part| part.to_string())
                             .collect();
-                        let content = content_of(declarations).unwrap_or_default();
+                        let content = content_of(declarations)
+                .map(|text| crate::dom::decode_entities(&text))
+                .unwrap_or_default();
                         let (mut rule_style, _unknown) = style::parse(declarations);
                         rule_style.display = style::Display::Inline;
                         sheet.pseudos.push(PseudoRule {

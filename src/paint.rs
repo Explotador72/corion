@@ -133,13 +133,18 @@ pub fn paint(
         }
 
         if let Some(text_box) = &node.text {
+            let content_width =
+                node.width - style.padding[1] - style.padding[3] - style.border * 2.0;
+            // A collapsed box must not print its text one glyph per line: fall back to
+            // the frame width so the run reads as a line.
+            let max_width = if content_width < 8.0 { width as f32 } else { content_width };
             engine.draw(
                 &mut pixmap,
                 &text_box.text,
                 &text_box.style,
                 node.x + style.border + style.padding[3],
                 node.y + style.border + style.padding[0],
-                (node.width - style.padding[1] - style.padding[3] - style.border * 2.0).max(1.0),
+                max_width,
             );
         }
     }
