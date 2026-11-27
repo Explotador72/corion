@@ -57,6 +57,12 @@ pub enum Track {
     Fr(f32),
     Percent(f32),
     Auto,
+    /// `minmax(280px, 1fr)`: at least a pixel size, at most a share of the row.
+    MinMax { min_px: f32, max_fr: f32 },
+    /// `repeat(auto-fit, minmax(...))`: as many columns as the viewport fits.
+    AutoFit { min_px: f32, max_fr: f32 },
+    /// Same, but `auto-fill` keeps the empty tracks.
+    AutoFill { min_px: f32, max_fr: f32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -706,16 +712,27 @@ fn length(value: &str) -> Length {
     px(value).map(Length::Px).unwrap_or(Length::Auto)
 }
 
-/// Grid tracks: px, fr, percent, auto, and repeat(n, ...).
+/// Grid tracks: px, fr, percent, auto, minmax() and repeat(), including the
+/// `auto-fit` / `auto-fill` form every card grid uses.
 fn tracks(value: &str) -> Vec<Track> {
     let mut out = Vec::new();
     let mut rest = value.trim();
-    // repeat(n, <tracks>)
+
     if let Some(body) = rest.strip_prefix("repeat(") {
         if let Some(close) = body.find(')') {
             let inner = &body[..close];
             if let Some((count, list)) = inner.split_once(',') {
-                let times: usize = count.trim().parse().unwrap_or(1);
+                let count = count.trim();
+                if count.starts_with("auto-fit") || count.starts_with("auto-fill") {
+                    let (min_px, max_fr) = min_max_of(list).unwrap_or((280.0, 1.0));
+                    out.push(if count.starts_with("auto-fit") {
+                        Track::AutoFit { min_px, max_fr }
+                    } else {
+                        Track::AutoFill { min_px, max_fr }
+                    });
+                    return out;
+                }
+                let times: usize = count.parse().unwrap_or(1);
                 let single = tracks(list);
                 for _ in 0..times.max(1) {
                     out.extend(single.iter().copied());
@@ -724,10 +741,13 @@ fn tracks(value: &str) -> Vec<Track> {
             }
         }
     }
+
     for token in rest.split_whitespace() {
-        if let Some(fr) = token.strip_suffix("fr") {
+        if let Some((min_px, max_fr)) = min_max_of(token) {
+            out.push(Track::MinMax { min_px, max_fr });
+        } else if let Some(fr) = token.strip_suffix("fr") {
             out.push(Track::Fr(fr.parse().unwrap_or(1.0)));
-        } else if token == "auto" {
+        } else if token == "auto" || token.starts_with("fit-content") {
             out.push(Track::Auto);
         } else if let Some(percent) = token.strip_suffix('%') {
             out.push(Track::Percent(percent.parse().unwrap_or(0.0)));
@@ -736,6 +756,20 @@ fn tracks(value: &str) -> Vec<Track> {
         }
     }
     out
+}
+
+/// `minmax(280px, 1fr)` as (minimum in pixels, maximum in fractions).
+fn min_max_of(value: &str) -> Option<(f32, f32)> {
+    let inner = value.trim().strip_prefix("minmax(")?.strip_suffix(')')?;
+    let (min, max) = inner.split_once(',')?;
+    let min_px = px(min.trim()).unwrap_or(0.0);
+    let max_fr = max
+        .trim()
+        .strip_suffix("fr")
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .or_else(|| px(max.trim()))
+        .unwrap_or(1.0);
+    Some((min_px, max_fr))
 }
 
 fn px(value: &str) -> Option<f32> {

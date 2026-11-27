@@ -629,17 +629,53 @@ fn inset(value: Option<f32>) -> LengthPercentageAuto {
 }
 
 fn track(value: &Track) -> GridTemplateComponent<String> {
-    let max = match *value {
-        Track::Px(pixels) => MaxTrackSizingFunction::length(pixels),
-        Track::Fr(weight) => MaxTrackSizingFunction::fr(weight),
-        Track::Percent(percent) => MaxTrackSizingFunction::percent(percent / 100.0),
-        Track::Auto => MaxTrackSizingFunction::auto(),
+    let single = |min: MinTrackSizingFunction, max: MaxTrackSizingFunction| {
+        GridTemplateComponent::Single(MinMax { min, max })
     };
-    let min = match *value {
-        Track::Px(pixels) => MinTrackSizingFunction::length(pixels),
-        _ => MinTrackSizingFunction::auto(),
+    // `auto-fit`/`auto-fill` become a concrete count: how many columns of the
+    // minimum width the viewport holds.
+    let auto_columns = |min_px: f32| -> usize {
+        let width = VIEWPORT.with(|cell| cell.get()).0.max(1.0);
+        ((width / min_px.max(1.0)).floor() as usize).clamp(1, 12)
     };
-    GridTemplateComponent::Single(MinMax { min, max })
+    match *value {
+        Track::Px(pixels) => single(
+            MinTrackSizingFunction::length(pixels),
+            MaxTrackSizingFunction::length(pixels),
+        ),
+        Track::Fr(weight) => single(
+            MinTrackSizingFunction::auto(),
+            MaxTrackSizingFunction::fr(weight),
+        ),
+        Track::Percent(percent) => single(
+            MinTrackSizingFunction::auto(),
+            MaxTrackSizingFunction::percent(percent / 100.0),
+        ),
+        Track::Auto => single(
+            MinTrackSizingFunction::auto(),
+            MaxTrackSizingFunction::auto(),
+        ),
+        Track::MinMax { min_px, max_fr } => single(
+            MinTrackSizingFunction::length(min_px),
+            MaxTrackSizingFunction::fr(max_fr.max(0.01)),
+        ),
+        Track::AutoFit { min_px, max_fr } | Track::AutoFill { min_px, max_fr } => {
+            // taffy knows how to generate these tracks against the container width.
+            let count = match *value {
+                Track::AutoFit { .. } => taffy::RepetitionCount::AutoFit,
+                _ => taffy::RepetitionCount::AutoFill,
+            };
+            let _ = auto_columns(min_px);
+            GridTemplateComponent::Repeat(taffy::GridTemplateRepetition {
+                count,
+                tracks: vec![MinMax {
+                    min: MinTrackSizingFunction::length(min_px),
+                    max: MaxTrackSizingFunction::fr(max_fr.max(0.01)),
+                }],
+                line_names: Vec::new(),
+            })
+        }
+    }
 }
 
 fn dimension_auto(length: Length) -> LengthPercentageAuto {
