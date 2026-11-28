@@ -1,0 +1,5 @@
+/* ========================================================= => --paper:#e9d9b4; --paper-2:#f3e7ca; --ink:#2a1a0d; --ink-soft:#5a4326; --sea:#16262e; --sea-2:#1d3540; --brass:#b07d26; --brass-2:#e0b45c; --blood:#8a2c1c; --teal:#2f6f6b; --line:#8a6f42; --shadow:0 1
+.parchment => background: var(--grain), linear-gradient(160deg,var(--paper-2),var(--paper) 55%,var(--paper-2)); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow),inset 0 0 40px rgb
+.btn => font:inherit;cursor:pointer;border-radius:10px;padding:.65rem 1.15rem; border:1px solid var(--line);background:linear-gradient(180deg,var(--paper-2),var(--paper)); color:var(--ink);box-shadow:0 2px 0 
+input,select,textarea => font:inherit;color:var(--ink);background:var(--paper-2); border:1px solid var(--line);border-radius:9px;padding:.55rem .7rem;width:100%; transition:border-color .18s,box-shadow .18s
+dialog => border:2px solid var(--brass);border-radius:16px;padding:0;max-width:min(520px,92vw); background:linear-gradient(160deg,var(--paper-2),var(--paper));color:var(--ink); box-shadow:0 30px 80px rgba(0,0,0

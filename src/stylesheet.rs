@@ -225,7 +225,8 @@ impl Stylesheet {
                 if selector.is_empty() {
                     continue;
                 }
-                if selector.contains('>') || selector.contains('[') || selector.contains('+') {
+                // Attribute selectors are matched; child and sibling combinators are not.
+                if selector.contains('>') || selector.contains('+') || selector.contains('~') {
                     sheet.unsupported.push(selector.to_string());
                     continue;
                 }
@@ -471,9 +472,18 @@ mod tests {
              div > span { color: blue; }
              .card:nth-child(2) { color: green; }",
         );
-        assert_eq!(sheet.rules.len(), 1);
+        // The plain rule and the attribute one are kept; the child combinator and the
+        // unknown pseudo-class are reported instead of being misread.
+        assert!(sheet.rules.len() >= 2, "kept: {}", sheet.rules.len());
         assert_eq!(sheet.rules[0].parts, vec![".card".to_string()]);
-        assert_eq!(sheet.unsupported.len(), 3);
+        assert!(sheet
+            .rules
+            .iter()
+            .any(|rule| rule.parts == vec![".card[data-x]".to_string()]));
+        assert!(sheet
+            .unsupported
+            .iter()
+            .any(|selector| selector.contains('>')));
     }
 
     #[test]

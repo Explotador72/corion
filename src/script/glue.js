@@ -252,7 +252,10 @@
 
   globalThis.document = {
     body: root,
-    get documentElement() { return root; },
+    get documentElement() {
+      const found = __query("html", -1);
+      return found < 0 ? root : makeNode(found);
+    },
     get head() {
       const found = __query("head", -1);
       return found < 0 ? root : makeNode(found);
@@ -279,6 +282,24 @@
   };
 
   globalThis.window = globalThis;
+  // The operator's system is in dark mode, which is what Chromium reports and what
+  // the page reads to pick its theme.
+  globalThis.matchMedia = function (query) {
+    const text = String(query || "");
+    const wantsDark = text.indexOf("prefers-color-scheme") >= 0 && text.indexOf("dark") >= 0;
+    return {
+      matches: wantsDark,
+      media: text,
+      onchange: null,
+      addEventListener: function () {},
+      removeEventListener: function () {},
+      addListener: function () {},
+      removeListener: function () {},
+      dispatchEvent: function () { return false; },
+    };
+  };
+
+
 
   // ── canvas 2D ─────────────────────────────────────────────────────
   // A recorder, not a renderer: every drawing call becomes a line the host can

@@ -1,0 +1,4 @@
+body => margin:0; font-family:var(--font-body); font-size:clamp(15px,.55vw + 13px,17px); line-height:1.65; color:var(--ink); background: v
+.hero__lede => font-size:1.06em
+.btn => font:inherit;cursor:pointer;border-radius:10px;padding:.65rem 1.15rem; border:1px solid var(--line);background:linear-gradient(180
+input,select,textarea => font:inherit;color:var(--ink);background:var(--paper-2); border:1px solid var(--line);border-radius:9px;padding:.55rem .7rem;width

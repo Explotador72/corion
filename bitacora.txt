@@ -1,0 +1,6 @@
+aside.vigia => position:sticky;top:1rem
+.log-entry+.log-entry => margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid rgba(90,67,38,.3)
+dialog::backdrop => background:rgba(8,14,18,.72);backdrop-filter:blur(3px)
+.dialog__head => padding:1rem 1.2rem .6rem;border-bottom:1px solid rgba(90,67,38,.35)
+.dialog__foot => padding:.8rem 1.2rem 1.2rem;display:flex;gap:.6rem;justify-content:flex-end
+aside.vigia => position:static

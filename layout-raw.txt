@@ -1,0 +1,2 @@
+.layout{   display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);   gap:clamp(16px,2.4vw,30px);align-items:start;margin-top:clamp(20px,3vw,36px) } section.block{marg
+.layout{grid-template-columns:1fr}   aside.vigia{position:static}   .grid-2,.grid-3{grid-template-columns:1fr}   .masthead__inner{grid-template-columns:1fr;justify-items:center;tex
