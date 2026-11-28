@@ -467,7 +467,7 @@ pub fn paint(
                     &mut pixmap,
                     &text_box.runs,
                     node.x + style.border + style.padding[3],
-                    node.y + style.border + style.padding[0],
+                    node.y + style.border + style.padding[0] + TEXT_OFFSET,
                     max_width,
                     node.clip,
                     text_box.float,
@@ -516,6 +516,8 @@ fn clip_mask(
     mask.fill_path(&path, FillRule::Winding, true, tiny_skia::Transform::identity());
     Some(mask)
 }
+
+const TEXT_OFFSET: f32 = 1.0;
 
 fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
     match style.radius_percent {
