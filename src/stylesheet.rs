@@ -358,6 +358,18 @@ impl Stylesheet {
         facts: &NodeFacts,
         inherited: &std::collections::HashMap<String, String>,
     ) -> Style {
+        self.style_for_inheriting(ancestors, facts, inherited, 0.0)
+    }
+
+    /// Same, with the font size the element inherits: `em` and percentages resolve
+    /// against it, which is what the browser does.
+    pub fn style_for_inheriting(
+        &self,
+        ancestors: &[NodeFacts],
+        facts: &NodeFacts,
+        inherited: &std::collections::HashMap<String, String>,
+        base_font: f32,
+    ) -> Style {
         let mut matched: Vec<&Rule> = self
             .rules
             .iter()
@@ -367,6 +379,9 @@ impl Stylesheet {
 
         let mut style = Style::default();
         style.vars = inherited.clone();
+        if base_font > 0.5 {
+            style.font_size = base_font;
+        }
         for rule in matched {
             crate::style::apply(&mut style, &rule.declarations);
         }

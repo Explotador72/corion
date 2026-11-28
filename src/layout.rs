@@ -440,7 +440,8 @@ fn build_node(
     // it moves.
     // Control boxes stay out: with the inline heuristic in place they still measured
     // 3.6% against 2.8% without them. Their size needs real line boxes.
-    let mut effective = sheet.style_for_with(ancestors, &facts, &parent_style.vars);
+    let mut effective =
+        sheet.style_for_inheriting(ancestors, &facts, &parent_style.vars, parent_style.font_size);
     if std::env::var_os("CORION_TRACE").is_some()
         && node.attr("class").map(|c| c.contains("wrap")).unwrap_or(false)
     {
@@ -456,6 +457,16 @@ fn build_node(
     effective.inherit_vars_from(parent_style);
     effective.inherit_text_from(parent_style);
 
+    if std::env::var_os("CORION_TRACE").is_some() {
+        let label = format!(
+            "{}{}",
+            node.tag,
+            node.attr("class").map(|c| format!(".{}", c.split_whitespace().next().unwrap_or(""))).unwrap_or_default()
+        );
+        if matches!(label.as_str(), "html" | "body" | "main.wrap" | "div.wrap" | "section.hero" | "div.parchment" | "p.hero__lede") {
+            eprintln!("corion: chain {label} font={} line={}", effective.font_size, effective.line_height);
+        }
+    }
     // Chromium's own defaults, applied only where the page says nothing.
     if !effective.has_margin {
         let em = effective.font_size.max(1.0);
@@ -770,6 +781,10 @@ fn build_node(
             leaf_text_style.background = tiny_skia::Color::TRANSPARENT;
             leaf_text_style.radius = 0.0;
             styles.insert(leaf, leaf_text_style);
+            if std::env::var_os("CORION_TRACE").is_some() && own_text.starts_with("Esta p") {
+                let probe = effective.text_style();
+                eprintln!("corion: lede font={} line={} runs={}", probe.font_size, probe.line_height, run_texts.len());
+            }
             texts.insert(
                 leaf,
                 TextBox {
@@ -1273,7 +1288,7 @@ fn is_text_container(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
         "p" | "li" | "blockquote" | "figcaption" | "dd" | "dt" | "td" | "th" | "summary"
-            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "cite"
+            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "cite" | "footer" | "address"
             | "caption" | "legend" | "option" | "small" | "strong" | "em"
     )
 }
