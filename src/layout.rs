@@ -701,6 +701,11 @@ fn build_node(
     } else if effective.display == Display::Table {
         let mut cells = Vec::new();
         for row in &node.children {
+            // `<colgroup>` and `<col>` only size the tracks; they draw no box of their
+            // own, and as grid items they stole a cell from the header row.
+            if matches!(row.tag.to_ascii_lowercase().as_str(), "colgroup" | "col") {
+                continue;
+            }
             collect_cells(row, &mut cells);
         }
         cells
@@ -1003,6 +1008,27 @@ fn build_node(
         );
     }
     let taffy_style = to_taffy(&effective);
+    // A `<caption>` is not a cell: it takes a row of its own, above the grid, across
+    // every column the table declared. Placed by hand, so taffy stops auto-flowing it
+    // into the first cell of the header row.
+    let taffy_style = if parent_style.display == Display::Table
+        && node.tag.eq_ignore_ascii_case("caption")
+    {
+        let columns = parent_style.table_columns.max(1) as u16;
+        taffy::Style {
+            grid_row: taffy::Line {
+                start: taffy::prelude::line(1),
+                end: taffy::GridPlacement::Auto,
+            },
+            grid_column: taffy::Line {
+                start: taffy::prelude::line(1),
+                end: taffy::prelude::span(columns),
+            },
+            ..taffy_style
+        }
+    } else {
+        taffy_style
+    };
     if std::env::var_os("CORION_TRACE").is_some() && node.tag.eq_ignore_ascii_case("svg") {
         eprintln!(
             "corion: svg taffy size={:?}x{:?} shrink={} basis={:?}",
