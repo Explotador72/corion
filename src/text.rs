@@ -298,7 +298,12 @@ impl TextEngine {
             }
 
             for (word, word_x, word_y, _) in &placed {
-                self.draw(pixmap, word, style, *word_x, *word_y, 10_000.0, clip);
+                // The words are placed already, so the single-run painter must not apply
+                // text-align again: it would shift them by (10000 - width) / 2 and draw
+                // them five thousand pixels off the frame.
+                let mut placed_style = style.clone();
+                placed_style.align = crate::style::TextAlign::Left;
+                self.draw(pixmap, word, &placed_style, *word_x, *word_y, 10_000.0, clip);
             }
             if cursor_x > x {
                 cursor_x += self.advance(" ", style);
