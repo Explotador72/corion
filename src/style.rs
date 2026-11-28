@@ -281,6 +281,8 @@ pub struct Style {
     pub sticky: bool,
     /// Spacing added after every glyph, in pixels.
     pub letter_spacing: f32,
+    /// `text-shadow`: (x, y, blur, colour).
+    pub text_shadow: Option<(f32, f32, f32, Color)>,
     pub text_align: TextAlign,
     pub font_family: Option<String>,
     pub has_font_family: bool,
@@ -374,6 +376,7 @@ impl Default for Style {
             italic: false,
             sticky: false,
             letter_spacing: 0.0,
+            text_shadow: None,
             text_align: TextAlign::Left,
             font_family: None,
             has_font_family: false,
@@ -880,6 +883,49 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
                 style.letter_spacing = resolve_px(value, style.font_size).unwrap_or(0.0);
             }
+            "text-shadow" => {
+                // `x y blur colour`, and `none` for off. A list keeps its first one.
+                // The colour carries commas: only a comma outside parentheses splits.
+                let mut depth = 0i32;
+                let mut end = value.len();
+                for (index, character) in value.char_indices() {
+                    match character {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        ',' if depth == 0 => {
+                            end = index;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                let first = value[..end].trim();
+                if !first.eq_ignore_ascii_case("none") {
+                    let mut numbers = Vec::new();
+                    let mut colour = None;
+                    for piece in first.split_whitespace() {
+                        if let Some(found) = color_of(piece) {
+                            colour = Some(found);
+                        } else if let Some(number) = px(piece) {
+                            numbers.push(number);
+                        } else if piece != "0" {
+                            if let Ok(number) = piece.parse::<f32>() {
+                                numbers.push(number);
+                            }
+                        } else {
+                            numbers.push(0.0);
+                        }
+                    }
+                    if numbers.len() >= 2 {
+                        style.text_shadow = Some((
+                            numbers[0],
+                            numbers[1],
+                            *numbers.get(2).unwrap_or(&0.0),
+                            colour.unwrap_or(Color::from_rgba8(0, 0, 0, 128)),
+                        ));
+                    }
+                }
+            }
             "font-style" => {
                 style.italic = value.contains("italic") || value.contains("oblique");
             }
@@ -1145,6 +1191,7 @@ impl Style {
             family: self.font_family.clone(),
             italic: self.italic,
             letter_spacing: self.letter_spacing,
+            shadow: self.text_shadow,
             uppercase: self.uppercase,
             background: None,
         }

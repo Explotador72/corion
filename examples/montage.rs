@@ -36,7 +36,7 @@ fn main() {
 
     let mut engine = TextEngine::new();
     let style = TextStyle {
-        italic: false, letter_spacing: 0.0, font_size: 13.0,
+        italic: false, letter_spacing: 0.0, shadow: None, font_size: 13.0,
         line_height: 16.0,
         color: Color::from_rgba8(232, 232, 244, 255),
         weight: 600,

@@ -21,6 +21,8 @@ pub struct TextStyle {
     pub italic: bool,
     /// Extra space after every glyph, as the browser applies it.
     pub letter_spacing: f32,
+    /// A shadow drawn under the glyphs: (x, y, blur, colour).
+    pub shadow: Option<(f32, f32, f32, tiny_skia::Color)>,
     pub align: crate::style::TextAlign,
     pub opacity: f32,
     pub family: Option<String>,
@@ -38,6 +40,7 @@ impl Default for TextStyle {
             weight: 400,
             italic: false,
             letter_spacing: 0.0,
+            shadow: None,
             align: crate::style::TextAlign::Left,
             opacity: 1.0,
             family: None,
