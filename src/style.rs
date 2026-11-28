@@ -215,6 +215,19 @@ fn box_values(value: &str, font_basis: f32) -> [f32; 4] {
     }
 }
 
+
+/// One layer of a `background` declaration.
+#[derive(Debug, Clone)]
+pub enum BackgroundLayer {
+    Linear {
+        angle: f32,
+        stops: Vec<(f32, tiny_skia::Color)>,
+    },
+    Radial {
+        stops: Vec<(f32, tiny_skia::Color)>,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub struct Style {
     pub display: Display,
@@ -257,6 +270,8 @@ pub struct Style {
     pub gradient_angle: Option<f32>,
     /// A radial gradient: (colour stops) painted as a disc.
     pub radial_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
+    /// The background as a stack of layers, painted bottom first.
+    pub background_layers: Vec<BackgroundLayer>,
     /// clip-path: polygon(...) as fractions of the box.
     pub clip_polygon: Option<Vec<(f32, f32)>>,
     /// box-shadow: inset — (blur, colour), painted inside the border.
@@ -335,6 +350,7 @@ impl Default for Style {
             background_gradient: None,
             gradient_angle: None,
             radial_gradient: None,
+            background_layers: Vec::new(),
             clip_polygon: None,
             inset_shadow: None,
             inline_box: false,
@@ -568,6 +584,11 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 // A multi-layer background is a stack of vignettes: painting one layer as a
                 // full disc covers the page.
                 let layers = value.matches("gradient(").count();
+                // Every layer of the declaration, bottom last.
+                let parsed_layers = background_layers_of(value);
+                if !parsed_layers.is_empty() {
+                    style.background_layers = parsed_layers;
+                }
                 if value.contains("radial-gradient") && layers == 1 {
                     if let Some(stops) = gradient_stops(value) {
                         if let Some(first) = stops.first() {
@@ -820,6 +841,9 @@ impl Style {
         }
         if from.clip {
             self.clip = true;
+        }
+        if !from.background_layers.is_empty() {
+            self.background_layers = from.background_layers.clone();
         }
         if let Some(shadow) = from.inset_shadow {
             self.inset_shadow = Some(shadow);
@@ -1189,6 +1213,51 @@ fn gradient_angle(value: &str) -> Option<f32> {
     })
 }
 
+
+/// Split a `background` value into its layers and classify each one.
+fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
+    let mut layers = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for character in value.chars() {
+        match character {
+            '(' => {
+                depth += 1;
+                current.push(character);
+            }
+            ')' => {
+                depth -= 1;
+                current.push(character);
+            }
+            ',' if depth == 0 => {
+                layers.push(std::mem::take(&mut current));
+            }
+            _ => current.push(character),
+        }
+    }
+    if !current.trim().is_empty() {
+        layers.push(current);
+    }
+
+    let mut out = Vec::new();
+    for layer in layers {
+        let layer = layer.trim();
+        if layer.contains("radial-gradient") {
+            if let Some(stops) = gradient_stops(layer) {
+                out.push(BackgroundLayer::Radial { stops });
+            }
+        } else if layer.contains("linear-gradient") && !layer.contains("repeating") {
+            if let Some(stops) = gradient_stops(layer) {
+                out.push(BackgroundLayer::Linear {
+                    angle: gradient_angle(layer).unwrap_or(180.0),
+                    stops,
+                });
+            }
+        }
+    }
+    out
+}
+
 fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
     let inner = value.trim();
     let marker = if inner.contains("radial-gradient(") {
@@ -1215,10 +1284,36 @@ fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
         stops.push((offset, colour));
     }
     if stops.is_empty() {
-        None
-    } else {
-        Some(stops)
+        return None;
     }
+    // Fill the offsets a colour does not declare: first at 0, last at 1, the rest
+    // spread evenly between their neighbours.
+    if let Some(first) = stops.first_mut() {
+        first.0 = 0.0;
+    }
+    if let Some(last) = stops.last_mut() {
+        last.0 = 1.0;
+    }
+    let mut index = 1;
+    while index < stops.len() {
+        if stops[index].0 <= stops[index - 1].0 && index + 1 < stops.len() {
+            // Look for the next declared offset and spread the gap.
+            let mut end = index + 1;
+            while end < stops.len() && stops[end].0 <= stops[index - 1].0 {
+                end += 1;
+            }
+            let span = end - index + 1;
+            for step in 0..(end - index) {
+                let fraction = (step + 1) as f32 / span as f32;
+                stops[index + step].0 =
+                    stops[index - 1].0 + (1.0 - stops[index - 1].0) * fraction;
+            }
+            index = end;
+        } else {
+            index += 1;
+        }
+    }
+    Some(stops)
 }
 fn align_of(value: &str, fallback: Align) -> Align {
     match value.trim() {
