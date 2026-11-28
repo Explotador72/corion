@@ -1506,18 +1506,27 @@ fn is_text_flow(node: &Node) -> bool {
 
 /// The words of a subtree, in order, with the spaces a line needs between runs.
 fn append_text(node: &Node, out: &mut String) {
+    // HTML turns a run of blanks and newlines into one space. Keeping them made the
+    // measured text carry hard breaks -- a paragraph written over two source lines was
+    // measured as three lines and painted as two.
+    let clean = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     if node.tag == "#text" {
+        let text = clean(&node.text);
+        if text.is_empty() {
+            return;
+        }
         if !out.is_empty() && !out.ends_with(' ') {
             out.push(' ');
         }
-        out.push_str(node.text.trim());
+        out.push_str(&text);
         return;
     }
-    if !node.text.trim().is_empty() {
+    let own = clean(&node.text);
+    if !own.is_empty() {
         if !out.is_empty() && !out.ends_with(' ') {
             out.push(' ');
         }
-        out.push_str(node.text.trim());
+        out.push_str(&own);
     }
     for child in &node.children {
         append_text(child, out);
