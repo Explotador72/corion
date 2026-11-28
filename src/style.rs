@@ -1156,9 +1156,6 @@ impl Style {
         if !from.grid_columns.is_empty() {
             self.grid_columns = from.grid_columns.clone();
         }
-        if from.content_box {
-            self.content_box = true;
-        }
     }
 
     /// Take the parent's text properties where this element set none of its own.
