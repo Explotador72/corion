@@ -187,7 +187,12 @@ fn shape<F>(
     }
     if let Some(stroke) = stroke {
         if stroke != "none" {
-            let color = color(&stroke).unwrap_or(Color::from_rgba8(0, 0, 0, 255));
+            // A stroke names a gradient the same way a fill does.
+            let color = match gradient_ref(&stroke).and_then(|id| gradients.get(&id)) {
+                Some(gradient) => gradient.stops.first().map(|(_, color)| *color),
+                None => color(&stroke),
+            }
+            .unwrap_or(Color::from_rgba8(0, 0, 0, 255));
             let mut paint = Paint::default();
             let alpha = opacity * number_attr(node, "stroke-opacity").unwrap_or(1.0);
             paint.set_color(with_opacity(color, alpha));
@@ -195,7 +200,20 @@ fn shape<F>(
             pixmap.stroke_path(
                 &path,
                 &paint,
-                &tiny_skia::Stroke { width: stroke_width.max(0.5), ..Default::default() },
+                &tiny_skia::Stroke {
+                    width: stroke_width.max(0.5),
+                    line_cap: match attr_or_style(node, "stroke-linecap").as_deref() {
+                        Some("round") => tiny_skia::LineCap::Round,
+                        Some("square") => tiny_skia::LineCap::Square,
+                        _ => tiny_skia::LineCap::Butt,
+                    },
+                    line_join: match attr_or_style(node, "stroke-linejoin").as_deref() {
+                        Some("round") => tiny_skia::LineJoin::Round,
+                        Some("bevel") => tiny_skia::LineJoin::Bevel,
+                        _ => tiny_skia::LineJoin::Miter,
+                    },
+                    ..Default::default()
+                },
                 Transform::identity(),
                 None,
             );
