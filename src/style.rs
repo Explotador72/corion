@@ -86,6 +86,15 @@ thread_local! {
     pub static VIEWPORT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
 }
 
+/// The frame a `fixed` background is painted against.
+pub fn viewport_width() -> f32 {
+    VIEWPORT.with(|cell| cell.get()).0.max(1.0)
+}
+
+pub fn viewport_height() -> f32 {
+    VIEWPORT.with(|cell| cell.get()).1.max(1.0)
+}
+
 /// The root font size: `1rem` is 16px unless the root says otherwise.
 const ROOT_FONT: f32 = 16.0;
 
@@ -309,6 +318,8 @@ pub struct Style {
     pub shrink_to_fit: bool,
     /// A repeating stripe pattern: (period in px, colours, horizontal).
     pub stripes: Option<(f32, Vec<(f32, tiny_skia::Color)>, bool)>,
+    /// `background-attachment: fixed`: laid out in the viewport, not in the box.
+    pub attachment_fixed: bool,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -394,6 +405,7 @@ impl Default for Style {
             inline_box: false,
             shrink_to_fit: false,
             stripes: None,
+            attachment_fixed: false,
             grid_columns: Vec::new(),
             table_columns: 0,
             inline_row: false,
@@ -644,7 +656,18 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     unknown.push(format!("{name}:{value}"));
                 }
             }
+            "background-attachment" => {
+                style.attachment_fixed = value.trim().eq_ignore_ascii_case("fixed");
+            }
             "background-color" | "background" => {
+                // `fixed` in the shorthand sets the attachment for the layer it belongs to;
+                // the page's body uses it to pin its vignettes to the frame.
+                if value
+                    .split(|character: char| character.is_whitespace() || character == ',')
+                    .any(|word| word == "fixed")
+                {
+                    style.attachment_fixed = true;
+                }
                 if let Some(stripes) = stripe_pattern(value) {
                     style.stripes = Some(stripes);
                     style.has_background = true;
