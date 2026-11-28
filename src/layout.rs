@@ -33,6 +33,10 @@ pub struct OutlineBox {
     pub font_size: f32,
     pub line_height: f32,
     pub font_weight: u16,
+    pub margin_top: f32,
+    pub margin_bottom: f32,
+    pub padding_top: f32,
+    pub padding_left: f32,
 }
 
 pub struct Layout {
@@ -175,6 +179,10 @@ impl Layout {
                 font_size: style.font_size,
                 line_height: style.line_height,
                 font_weight: style.font_weight,
+                margin_top: style.margin[0],
+                margin_bottom: style.margin[2],
+                padding_top: style.padding[0],
+                padding_left: style.padding[3],
             });
         }
         out.push(Box {
@@ -1178,11 +1186,14 @@ fn to_taffy(style: &Style) -> taffy::Style {
             bottom: inset(style.inset[2]),
             left: inset(style.inset[3]),
         },
-        border: Rect {
-            top: LengthPercentage::length(style.border),
-            right: LengthPercentage::length(style.border),
-            bottom: LengthPercentage::length(style.border),
-            left: LengthPercentage::length(style.border),
+        border: {
+            let widths = style.border_widths();
+            Rect {
+                left: LengthPercentage::length(widths[3]),
+                right: LengthPercentage::length(widths[1]),
+                top: LengthPercentage::length(widths[0]),
+                bottom: LengthPercentage::length(widths[2]),
+            }
         },
         min_size: Size {
             width: dimension_auto(style.min_width),

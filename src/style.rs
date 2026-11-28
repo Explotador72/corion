@@ -258,6 +258,8 @@ pub struct Style {
     /// Sides whose margin is `auto`, which is how a block centres itself.
     pub margin_auto: [bool; 4],
     pub border: f32,
+    /// A width per side, when the page sets them one by one.
+    pub border_side: [Option<f32>; 4],
     pub border_color: Color,
     pub background: Color,
     pub radius: f32,
@@ -353,6 +355,7 @@ impl Default for Style {
             letter_spacing_em: None,
             margin_auto: [false; 4],
             border: 0.0,
+            border_side: [None; 4],
             border_color: Color::TRANSPARENT,
             background: Color::TRANSPARENT,
             radius: 0.0,
@@ -610,6 +613,22 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 style.has_border = true;
             }
             "border-width" => style.border = px(value).unwrap_or(style.border),
+            "border-top" | "border-right" | "border-bottom" | "border-left" => {
+                let side: usize = match name.as_str() {
+                    "border-top" => 0,
+                    "border-right" => 1,
+                    "border-bottom" => 2,
+                    _ => 3,
+                };
+                let width = value
+                    .split_whitespace()
+                    .find_map(px)
+                    .unwrap_or(0.0);
+                style.border_side[side] = Some(width);
+                if let Some(color) = value.split_whitespace().find_map(color_of) {
+                    style.border_color = color;
+                }
+            }
             "border-color" => {
                 if let Some(color) = color_of(value) {
                     style.border_color = color;
@@ -1064,6 +1083,18 @@ impl Style {
         }
     }
 
+
+
+    /// The border width of each side: top, right, bottom, left.
+    pub fn border_widths(&self) -> [f32; 4] {
+        let mut widths = [self.border; 4];
+        for side in 0..4 {
+            if let Some(width) = self.border_side[side] {
+                widths[side] = width;
+            }
+        }
+        widths
+    }
 
     /// Everything that can only be resolved once the font size is final.
     pub fn settle(&mut self) {
