@@ -524,6 +524,16 @@ fn build_node(
         effective.line_height = (effective.font_size * ratio).round().max(1.0);
     }
 
+    // The `em` part of a margin or a padding belongs to the final font size.
+    for side in 0..4 {
+        if effective.margin_em[side] != 0.0 {
+            effective.margin[side] = effective.margin_em[side] * effective.font_size;
+        }
+        if effective.padding_em[side] != 0.0 {
+            effective.padding[side] = effective.padding_em[side] * effective.font_size;
+        }
+    }
+
     if let Some(ratio) = effective.line_height_ratio {
         effective.line_height = (effective.font_size * ratio).round().max(1.0);
     }

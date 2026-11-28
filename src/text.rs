@@ -350,7 +350,9 @@ impl TextEngine {
         let metrics = Metrics::new(style.font_size, style.line_height);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(Some(max_width.max(1.0)), None);
-        let mut attrs = Attrs::new().weight(cosmic_text::Weight(style.weight));
+        // A family with two faces has no 600: the browser rounds it to the bold one.
+        let weight = if style.weight >= 600 { 700 } else { 400 };
+        let mut attrs = Attrs::new().weight(cosmic_text::Weight(weight));
         if style.italic {
             attrs = attrs.style(cosmic_text::Style::Italic);
         }

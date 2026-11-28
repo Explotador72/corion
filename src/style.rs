@@ -250,6 +250,9 @@ pub struct Style {
     pub max_width: Length,
     pub padding: [f32; 4],
     pub margin: [f32; 4],
+    /// The `em` part of each side, resolved once the font size is final.
+    pub margin_em: [f32; 4],
+    pub padding_em: [f32; 4],
     /// Sides whose margin is `auto`, which is how a block centres itself.
     pub margin_auto: [bool; 4],
     pub border: f32,
@@ -343,6 +346,8 @@ impl Default for Style {
             max_width: Length::Auto,
             padding: [0.0; 4],
             margin: [0.0; 4],
+            margin_em: [0.0; 4],
+            padding_em: [0.0; 4],
             margin_auto: [false; 4],
             border: 0.0,
             border_color: Color::TRANSPARENT,
@@ -498,9 +503,14 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "height" => { style.height = length(value); style.has_height = true; }
             "min-width" => style.min_width = length(value),
             "max-width" => style.max_width = length(value),
-            "padding" => { style.padding = box_sides(value, style.font_size); style.has_padding = true; }
+            "padding" => {
+                style.padding = box_sides(value, style.font_size);
+                style.padding_em = sides_em(value);
+                style.has_padding = true;
+            }
             "margin" => {
                 style.margin = box_sides(value, style.font_size);
+                style.margin_em = sides_em(value);
                 let parts: Vec<&str> = value.split_whitespace().collect();
                 let auto = |part: Option<&&str>| part.map(|part| part.trim() == "auto").unwrap_or(false);
                 style.margin_auto = match parts.len() {
@@ -1693,6 +1703,31 @@ fn length_token(token: &str) -> Option<f32> {
         return Some(0.0);
     }
     px(token)
+}
+
+
+/// The `em` multiplier of each side of a shorthand, 0 for the pixel terms.
+fn sides_em(value: &str) -> [f32; 4] {
+    let parts: Vec<f32> = value
+        .split_whitespace()
+        .map(|term| {
+            if term.ends_with("em") && !term.ends_with("rem") {
+                term.trim_end_matches("em")
+                    .trim()
+                    .parse::<f32>()
+                    .unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    match parts.len() {
+        1 => [parts[0]; 4],
+        2 => [parts[0], parts[1], parts[0], parts[1]],
+        3 => [parts[0], parts[1], parts[2], parts[1]],
+        4 => [parts[0], parts[1], parts[2], parts[3]],
+        _ => [0.0; 4],
+    }
 }
 
 /// `padding: 8px` fills all four sides; the four-value form is top, right, bottom, left.
