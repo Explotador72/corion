@@ -129,7 +129,9 @@ pub fn paint(
             );
         }
         // Tiny boxes with a gradient are rare and the composite is not free.
-        if !style.background_layers.is_empty() && node.width > 16.0 && node.height > 16.0 {
+        // The old guard skipped anything 16px or smaller, which is exactly the width of
+        // the compass needle: a gradient box of 16x159 painted nothing at all.
+        if !style.background_layers.is_empty() && node.width > 1.0 && node.height > 1.0 {
             // A clipped shape keeps its outline whatever the background is made of.
             let path = match &style.clip_polygon {
                 Some(points) => polygon_path(node.x, node.y, node.width, node.height, points),
