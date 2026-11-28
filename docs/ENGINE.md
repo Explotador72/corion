@@ -131,3 +131,76 @@ msd_deck 32.6, win_tweaker 32.6, spotzero 33.7.
 The pictures say the same: in system_monitor Chromium draws two large cyan percentages and Corion
 stacks plain text; in dirsync Chromium's type is larger and better spaced. Those are the gaps the
 next pass has to close, and now the reference proves them instead of a guess.
+
+## Any page, not just a card
+
+The engine now renders a full page written for a browser. The push was measured against
+one: `C:\Core\Tools\dsh\workspace\visuales\taberna-pirata\v1.html`, a 59 KB single-file
+page with a masthead, a two-column hero, a compass drawn with CSS gradients, a log with
+a `<pre>` block and a notice sidebar. Chromium screenshots it at 1440x900 (`pageshot.mjs`),
+Corion renders the same file at the same size (`corion shot`), and `examples/metric`
+compares the two by 4x4 block average.
+
+Distance: **13.0% -> 10.0%** over the rounds, with the layout, the palette and the
+typography now the browser's.
+
+What had to be learnt, in the order the page exposed it:
+
+- **Parsing**: comments, `<!doctype>`, any `<!...>` declaration; `<script>` and `<style>`
+  as raw text; the full void element list; `>` inside a quoted attribute; mixed content
+  (text beside elements becomes `#text` nodes); HTML entities; CSS comments; at-rules
+  (`@media`, `@font-face`, `@keyframes`) skipped with balanced braces, which is what made
+  every rule after the first animation reappear.
+- **Cascade**: custom properties resolved *during* the cascade with the inherited map;
+  `:root` as a root selector; `em` and percentages resolved against the inherited font
+  size; `rem`/`vw`/`vh`/`clamp()`/`min()`/`max()`/`calc()`, including bare arithmetic
+  inside a clamp; attribute selectors (`html[data-theme="dark"]` is how a page picks its
+  palette); specificity and order.
+- **Layout**: grid tracks (`minmax()` with pixel maximums, `repeat(auto-fit, minmax())`),
+  auto margins, `place-items`/`justify-items`, `aspect-ratio`, `overflow` clipping
+  inherited by descendants, `position: sticky` as an in-flow box, inline-level boxes that
+  shrink to their content, text as its own leaf, and a run of inline formatting merged
+  into one wrapping paragraph.
+- **Paint**: linear, radial and conic gradients; the same gradients as a stack of layers;
+  repeating stripes with pixel stops; `clip-path: polygon()`; inset and drop shadows;
+  percentage `border-radius`; `transform: translate`; `::first-letter` drop caps.
+- **Text**: one style per run inside a paragraph, with wrapping and a background per line
+  segment (the gold chips); leading centred in the line box; words placed with their exact
+  advance; `matchMedia("(prefers-color-scheme: dark)")` so the page picks the theme the
+  capture used.
+
+### What it measures now
+
+| | Difference |
+|---|---|
+| The page above, 1440x900 | **10.0%** |
+| 21 cards captured from the running app | **7.9%** |
+
+Cards under 1%: abyss_npc_editor, dshweb, image_gallery, network_monitor, process_manager,
+security_test. Close (4-6%): crypto_vault, ideas_canvas, system_monitor, spotify_downloader,
+console. Off (7-19%): windows_shaper, razer_mouse, meshy_downloader, glb_convex_hull,
+windows_autoruns, dirsync, metadata_stripper, spotzero, win_tweaker. Wrong layout:
+msd_deck 33.5%.
+
+### What still separates it from the browser
+
+1. **Glyph rasterisation.** The sizes, families, weights and line heights are the page's,
+   but the shapes come from cosmic-text and swash, not DirectWrite. Line breaks land one
+   word off and every edge is hinted differently, which is most of what the metric still
+   counts.
+2. **Font substitution.** When the page asks for a family the system lacks, the fallback
+   changes every advance: `letter-spacing` is implemented but measures worse for that
+   reason.
+3. **Layered backgrounds.** A stack paints correctly one layer at a time, but the browser
+   composites them with the page background behind; only single layers are exact.
+4. **msd_deck.** Its card is still laid out differently from the capture.
+
+### Tools
+
+`corion shot <page.html> [--size WxH] [--out png] [--open]` renders a file the way a
+browser would: it parses the document, runs its scripts against the live DOM, lays it out
+and paints a PNG. `pageshot.mjs` takes the Chromium reference of the same file.
+`examples/metric` prints the block distance, `examples/bands` splits it by band and third,
+`examples/crop` stacks the same region of two renders, `examples/ink` prints the row profile
+of light pixels, and `examples/pixel` reads one pixel. `CORION_TRACE=1` prints what the
+engine decided; `CORION_NO_LAYERS=1` and `CORION_RADIAL=<scale>` help profiling and tuning.
