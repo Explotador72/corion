@@ -204,3 +204,8 @@ and paints a PNG. `pageshot.mjs` takes the Chromium reference of the same file.
 `examples/crop` stacks the same region of two renders, `examples/ink` prints the row profile
 of light pixels, and `examples/pixel` reads one pixel. `CORION_TRACE=1` prints what the
 engine decided; `CORION_NO_LAYERS=1` and `CORION_RADIAL=<scale>` help profiling and tuning.
+### A second viewport
+
+The same file at 1024x768 renders without changes to the engine and measures **11.1%**
+against Chromium, which is the same order as the 10.0% at 1440x900: the grid, the
+`clamp()` type scale and the wrap points follow the viewport as they should.
