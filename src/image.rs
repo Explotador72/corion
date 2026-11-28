@@ -57,6 +57,11 @@ fn data_uri(rest: &str) -> Option<Vec<u8>> {
 }
 
 /// Minimal base64: the alphabet, padding, and nothing else.
+/// Exposed for the probe example: the same decoder the engine uses.
+pub fn debug_base64(input: &str) -> Option<Vec<u8>> {
+    base64_decode(input)
+}
+
 fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let mut output = Vec::with_capacity(input.len() * 3 / 4);
     let mut buffer = 0u32;
