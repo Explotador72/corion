@@ -122,6 +122,58 @@ pub fn paint(
             pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
 
+        if let Some((blur, colour)) = style.inset_shadow {
+            if node.width > 2.0 && node.height > 2.0 {
+                let blur = blur.min(node.width.min(node.height) / 2.0).max(1.0);
+                let bands = [
+                    (node.x, node.y, node.width, blur, 0, 1),
+                    (node.x, node.y + node.height - blur, node.width, blur, 0, -1),
+                    (node.x, node.y, blur, node.height, 1, 0),
+                    (node.x + node.width - blur, node.y, blur, node.height, -1, 0),
+                ];
+                for (bx, by, bw, bh, dir_x, dir_y) in bands {
+                    if bw <= 0.0 || bh <= 0.0 {
+                        continue;
+                    }
+                    let from = tiny_skia::Point::from_xy(
+                        bx + bw / 2.0 + dir_x as f32 * bw / 2.0,
+                        by + bh / 2.0 + dir_y as f32 * bh / 2.0,
+                    );
+                    let to = tiny_skia::Point::from_xy(
+                        bx + bw / 2.0,
+                        by + bh / 2.0,
+                    );
+                    if let Some(shader) = tiny_skia::LinearGradient::new(
+                        from,
+                        to,
+                        vec![
+                            tiny_skia::GradientStop::new(0.0, colour),
+                            tiny_skia::GradientStop::new(
+                                1.0,
+                                tiny_skia::Color::from_rgba8(0, 0, 0, 0),
+                            ),
+                        ],
+                        tiny_skia::SpreadMode::Pad,
+                        Transform::identity(),
+                    ) {
+                        let mut paint = Paint::default();
+                        paint.shader = shader;
+                        paint.anti_alias = true;
+                        if let Some(rect) = tiny_skia::Rect::from_xywh(bx, by, bw, bh) {
+                            let path = tiny_skia::PathBuilder::from_rect(rect);
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                FillRule::Winding,
+                                Transform::identity(),
+                                None,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
         if style.border > 0.0 && node.width > 0.0 && node.height > 0.0 {
             let mut paint = Paint::default();
             paint.set_color(style.border_color);

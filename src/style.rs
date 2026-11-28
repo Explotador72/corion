@@ -259,6 +259,8 @@ pub struct Style {
     pub radial_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
     /// clip-path: polygon(...) as fractions of the box.
     pub clip_polygon: Option<Vec<(f32, f32)>>,
+    /// box-shadow: inset — (blur, colour), painted inside the border.
+    pub inset_shadow: Option<(f32, tiny_skia::Color)>,
     /// inline-block / inline-flex: the box is as wide as its content.
     pub inline_box: bool,
     pub shrink_to_fit: bool,
@@ -334,6 +336,7 @@ impl Default for Style {
             gradient_angle: None,
             radial_gradient: None,
             clip_polygon: None,
+            inset_shadow: None,
             inline_box: false,
             shrink_to_fit: false,
             stripes: None,
@@ -721,6 +724,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     style.aspect_ratio = Some(ratio);
                 }
             }
+            "box-shadow" => {
+                if value.contains("inset") {
+                    if let Some(shadow) = inset_shadow_of(value) {
+                        style.inset_shadow = Some(shadow);
+                    }
+                }
+            }
             "clip-path" => {
                 if let Some(points) = polygon_points(value) {
                     style.clip_polygon = Some(points);
@@ -797,6 +807,9 @@ impl Style {
         }
         if from.clip {
             self.clip = true;
+        }
+        if let Some(shadow) = from.inset_shadow {
+            self.inset_shadow = Some(shadow);
         }
         if from.has_background {
             self.background = from.background;
@@ -1120,6 +1133,28 @@ fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
 
 
 /// The angle of a `linear-gradient(<angle>, ...)`: CSS degrees, 180 by default.
+
+/// `inset 0 0 40px rgba(...)` as (blur, colour).
+fn inset_shadow_of(value: &str) -> Option<(f32, tiny_skia::Color)> {
+    let mut blur = None;
+    let mut colour = None;
+    for part in value.split(|c: char| c == ',' || c.is_whitespace()) {
+        let part = part.trim();
+        if part.is_empty() || part == "inset" {
+            continue;
+        }
+        if let Some(pixels) = px(part) {
+            blur = Some(blur.map(|value: f32| value.max(pixels)).unwrap_or(pixels));
+        } else if let Some(colour_value) = color_of(part) {
+            colour = Some(colour_value);
+        }
+    }
+    match (blur, colour) {
+        (Some(blur), Some(colour)) if blur > 0.5 => Some((blur, colour)),
+        _ => None,
+    }
+}
+
 fn gradient_angle(value: &str) -> Option<f32> {
     let inner = value.trim();
     let start = inner.find("linear-gradient(")? + "linear-gradient(".len();

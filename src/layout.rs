@@ -697,7 +697,7 @@ fn build_node(
         if let Some(cap_style) = sheet.first_letter_for(ancestors, &facts, &effective) {
             if let Some(first) = own_text.chars().next() {
                 let mut cap_style = cap_style;
-                cap_style.line_height = (cap_style.font_size * 0.85).round();
+                cap_style.line_height = cap_style.font_size;
                 let character = first.to_string();
                 let cap_text_style = cap_style.text_style();
                 // A capital is about 0.62 em wide; measuring here would mean threading
