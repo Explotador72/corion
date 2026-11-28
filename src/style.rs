@@ -686,7 +686,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
                 let parsed_layers = background_layers_of(value);
                 if std::env::var_os("CORION_TRACE").is_some() {
-                    eprintln!("corion: parsed layers = {}", parsed_layers.len());
+                    let grain = style.vars.get("--grain").map(|v| v.chars().take(30).collect::<String>());
+                    eprintln!("corion: vars={} grain={:?}", style.vars.len(), grain);
+                    eprintln!(
+                        "corion: parsed layers = {} tail={:?}",
+                        parsed_layers.len(),
+                        value.rsplit(',').next().map(|last| last.trim())
+                    );
                 }
                 if !parsed_layers.is_empty() {
                     style.background_layers = parsed_layers;
