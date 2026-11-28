@@ -224,6 +224,8 @@ pub enum BackgroundLayer {
         stops: Vec<(f32, tiny_skia::Color)>,
     },
     Radial {
+        /// Centre as fractions of the box, (0.5, 0.5) by default.
+        centre: (f32, f32),
         stops: Vec<(f32, tiny_skia::Color)>,
     },
 }
@@ -585,7 +587,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 // full disc covers the page.
                 let layers = value.matches("gradient(").count();
                 // Every layer of the declaration, bottom last.
+                if std::env::var_os("CORION_TRACE").is_some() && value.contains("radial-gradient") {
+                    eprintln!("corion: layers value has var={} len={}", value.contains("var("), value.len());
+                }
                 let parsed_layers = background_layers_of(value);
+                if std::env::var_os("CORION_TRACE").is_some() {
+                    eprintln!("corion: parsed layers = {}", parsed_layers.len());
+                }
                 if !parsed_layers.is_empty() {
                     style.background_layers = parsed_layers;
                 }
@@ -1244,7 +1252,10 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
         let layer = layer.trim();
         if layer.contains("radial-gradient") {
             if let Some(stops) = gradient_stops(layer) {
-                out.push(BackgroundLayer::Radial { stops });
+                out.push(BackgroundLayer::Radial {
+                    centre: radial_centre(layer),
+                    stops,
+                });
             }
         } else if layer.contains("linear-gradient") && !layer.contains("repeating") {
             if let Some(stops) = gradient_stops(layer) {
@@ -1256,6 +1267,25 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
         }
     }
     out
+}
+
+
+/// The `at 20% 30%` of a radial gradient, as fractions. Defaults to the middle.
+fn radial_centre(value: &str) -> (f32, f32) {
+    let Some(rest) = value.split(" at ").nth(1) else {
+        return (0.5, 0.5);
+    };
+    let mut fractions = rest
+        .split(|c: char| c == ',' || c == ')')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .filter_map(|part| {
+            part.trim_end_matches('%').parse::<f32>().ok().map(|number| number / 100.0)
+        });
+    let x = fractions.next().unwrap_or(0.5);
+    let y = fractions.next().unwrap_or(0.5);
+    (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
 }
 
 fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
@@ -1270,7 +1300,28 @@ fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
     let end = body.rfind(')')?;
     let body = &body[..end];
     let mut stops = Vec::new();
-    for part in body.split(',') {
+    // Commas inside a function call belong to the colour, not to the stop list.
+    let mut parts: Vec<String> = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for character in body.chars() {
+        match character {
+            '(' => {
+                depth += 1;
+                current.push(character);
+            }
+            ')' => {
+                depth -= 1;
+                current.push(character);
+            }
+            ',' if depth == 0 => parts.push(std::mem::take(&mut current)),
+            _ => current.push(character),
+        }
+    }
+    if !current.trim().is_empty() {
+        parts.push(current);
+    }
+    for part in parts.iter().map(|part| part.as_str()) {
         let part = part.trim();
         if part.is_empty() || part.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
             continue;
@@ -1501,6 +1552,9 @@ fn box_sides(value: &str) -> [f32; 4] {
 
 fn color_of(value: &str) -> Option<Color> {
     let value = value.trim();
+    if value.eq_ignore_ascii_case("transparent") {
+        return Some(Color::from_rgba8(0, 0, 0, 0));
+    }
     if let Some(hex) = value.strip_prefix('#') {
         return match hex.len() {
             3 => {
