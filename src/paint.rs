@@ -466,7 +466,7 @@ pub fn paint(
                 let drawn = engine.draw_runs(
                     &mut pixmap,
                     &text_box.runs,
-                    node.x + style.border + style.padding[3],
+                    node.x + style.border + style.padding[3] + TEXT_OFFSET_X,
                     node.y + style.border + style.padding[0] + TEXT_OFFSET,
                     max_width,
                     node.clip,
@@ -518,6 +518,7 @@ fn clip_mask(
 }
 
 const TEXT_OFFSET: f32 = 1.0;
+const TEXT_OFFSET_X: f32 = 0.0;
 
 fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
     match style.radius_percent {
