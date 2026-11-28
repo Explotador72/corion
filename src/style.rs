@@ -34,6 +34,8 @@ pub enum Align {
     End,
     Stretch,
     SpaceBetween,
+    /// A row whose items share a baseline; their margins count in the line's height.
+    Baseline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -275,6 +277,8 @@ pub struct Style {
     pub line_height_ratio: Option<f32>,
     pub font_weight: u16,
     pub italic: bool,
+    /// A sticky box stays where the flow puts it until the page scrolls.
+    pub sticky: bool,
     /// Spacing added after every glyph, in pixels.
     pub letter_spacing: f32,
     pub text_align: TextAlign,
@@ -368,6 +372,7 @@ impl Default for Style {
             line_height_ratio: None,
             font_weight: 400,
             italic: false,
+            sticky: false,
             letter_spacing: 0.0,
             text_align: TextAlign::Left,
             font_family: None,
@@ -786,7 +791,12 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 style.position = match value.trim() {
                     "absolute" => Some(Position::Absolute),
                     // A sticky box stays in the flow; without scrolling it does not move.
-                    "relative" | "sticky" => Some(Position::Relative),
+                    "relative" => Some(Position::Relative),
+            "sticky" => {
+                // In flow and unmoved: 	op is where it sticks, not where it sits.
+                style.sticky = true;
+                Some(Position::Relative)
+            }
                     "fixed" => Some(Position::Absolute),
                     "static" => None,
                     _ => Some(Position::Relative),
@@ -1597,6 +1607,7 @@ fn align_of(value: &str, fallback: Align) -> Align {
         "space-between" => Align::SpaceBetween,
         "flex-start" | "start" => Align::Start,
         "stretch" => Align::Stretch,
+        "baseline" | "first baseline" | "last baseline" => Align::Baseline,
         _ => fallback,
     }
 }

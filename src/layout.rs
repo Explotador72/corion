@@ -864,7 +864,7 @@ fn build_node(
                     );
                     children.push(cap);
                     let extra: f32 = std::env::var("CORION_CAP").ok().and_then(|value| value.parse().ok()).unwrap_or(4.0);
-                    first_letter_size = cap_width + extra;
+                    first_letter_size = cap_width + 4.0;
                     first_letter_height = cap_style.line_height * 2.0;
                     first_letter_height = cap_style.line_height * 2.0;
                 }
@@ -1149,6 +1149,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
             _ => JustifyContent::START,
         },
         align_items: match style.align {
+            Align::Baseline => AlignItems::BASELINE,
             Align::Center => AlignItems::CENTER,
             Align::End => AlignItems::END,
             Align::Stretch => AlignItems::STRETCH,
@@ -1181,11 +1182,20 @@ fn to_taffy(style: &Style) -> taffy::Style {
             Some(Position::Absolute) => taffy::Position::Absolute,
             _ => taffy::Position::Relative,
         },
-        inset: Rect {
-            top: inset(style.inset[0]),
-            right: inset(style.inset[1]),
-            bottom: inset(style.inset[2]),
-            left: inset(style.inset[3]),
+        inset: if style.sticky {
+            Rect {
+                top: LengthPercentageAuto::length(0.0),
+                right: LengthPercentageAuto::length(0.0),
+                bottom: LengthPercentageAuto::length(0.0),
+                left: LengthPercentageAuto::length(0.0),
+            }
+        } else {
+            Rect {
+                top: inset(style.inset[0]),
+                right: inset(style.inset[1]),
+                bottom: inset(style.inset[2]),
+                left: inset(style.inset[3]),
+            }
         },
         border: {
             let widths = style.border_widths();
