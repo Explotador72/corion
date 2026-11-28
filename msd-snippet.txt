@@ -1,0 +1,2 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html, body { background: rgb(13, 13, 26); margin: 0px; }
+:root { --bg-primary: #08080f; --bg-secondary: #0d0d1a; --bg-tertiary: #141428; --bg-w

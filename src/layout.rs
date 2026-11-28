@@ -467,6 +467,12 @@ fn build_node(
             eprintln!("corion: chain {label} font={} line={}", effective.font_size, effective.line_height);
         }
     }
+    // A dialog stays out of the page until it is opened.
+    if node.tag.eq_ignore_ascii_case("dialog") && node.attr("open").is_none() && !effective.has_display {
+        effective.display = Display::None;
+        effective.has_display = true;
+    }
+
     // Chromium's own defaults, applied only where the page says nothing.
     if !effective.has_margin {
         let em = effective.font_size.max(1.0);
