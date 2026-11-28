@@ -51,6 +51,14 @@ impl NodeFacts {
             return true;
         }
         if let Some(pseudo) = pseudo {
+            // :not(...) is a negation of the selector inside it: :not(pre)>code is the
+            // chip rule, and without it the code chunks lost their box.
+            if let Some(inner) = pseudo
+                .strip_prefix("not(")
+                .and_then(|rest| rest.strip_suffix(')'))
+            {
+                return !self.matches(inner.trim());
+            }
             let ok = match pseudo {
                 "first-child" => self.index == 0,
                 "last-child" => self.index + 1 == self.siblings,
