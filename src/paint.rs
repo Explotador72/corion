@@ -494,21 +494,26 @@ pub fn paint(
 /// The corner radius in pixels, resolving a percentage against the box.
 
 /// A mask for a box's inherited clip rect, if it has one.
+/// A mask for a box's inherited clip rect, if it has one.
+///
+/// tiny-skia drops the whole fill when the mask is not exactly the size of the pixmap
+/// (`RasterPipelineBlitter::new` returns `None` and `fill_path` returns early), so the
+/// mask is always a full frame and the clip rect is drawn into it. Sizing it to the rect
+/// instead discarded every clipped gradient in silence: the masthead's glint painted
+/// nothing at all.
 fn clip_mask(
     pixmap: &Pixmap,
     clip: Option<(f32, f32, f32, f32)>,
 ) -> Option<tiny_skia::Mask> {
     let (x, y, width, height) = clip?;
-    let x = x.max(0.0).round() as u32;
-    let y = y.max(0.0).round() as u32;
     if width <= 0.0 || height <= 0.0 {
         return None;
     }
-    let mut mask = tiny_skia::Mask::new(pixmap.width().min(x + width as u32), pixmap.height().min(y + height as u32))?;
-    if let Some(rect) = tiny_skia::Rect::from_xywh(x as f32, y as f32, width, height) {
-        let path = tiny_skia::PathBuilder::from_rect(rect);
-        mask.fill_path(&path, FillRule::Winding, true, tiny_skia::Transform::identity());
-    }
+    let mut mask = tiny_skia::Mask::new(pixmap.width(), pixmap.height())?;
+    // A rect that starts off the frame is not shifted into it: the mask clips it.
+    let rect = tiny_skia::Rect::from_xywh(x.round(), y.round(), width, height)?;
+    let path = tiny_skia::PathBuilder::from_rect(rect);
+    mask.fill_path(&path, FillRule::Winding, true, tiny_skia::Transform::identity());
     Some(mask)
 }
 
