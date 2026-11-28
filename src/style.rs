@@ -58,7 +58,11 @@ pub enum Track {
     Percent(f32),
     Auto,
     /// `minmax(280px, 1fr)`: at least a pixel size, at most a share of the row.
-    MinMax { min_px: f32, max_fr: f32 },
+    MinMax {
+        min_px: f32,
+        max_px: Option<f32>,
+        max_fr: Option<f32>,
+    },
     /// `repeat(auto-fit, minmax(...))`: as many columns as the viewport fits.
     AutoFit { min_px: f32, max_fr: f32 },
     /// Same, but `auto-fill` keeps the empty tracks.
@@ -230,6 +234,9 @@ pub struct Style {
     pub radial_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
     /// clip-path: polygon(...) as fractions of the box.
     pub clip_polygon: Option<Vec<(f32, f32)>>,
+    /// inline-block / inline-flex: the box is as wide as its content.
+    pub inline_box: bool,
+    pub shrink_to_fit: bool,
     /// A repeating stripe pattern: (period in px, colours, horizontal).
     pub stripes: Option<(f32, Vec<tiny_skia::Color>, bool)>,
     pub grid_columns: Vec<Track>,
@@ -299,6 +306,8 @@ impl Default for Style {
             background_gradient: None,
             radial_gradient: None,
             clip_polygon: None,
+            inline_box: false,
+            shrink_to_fit: false,
             stripes: None,
             grid_columns: Vec::new(),
             table_columns: 0,
@@ -388,7 +397,11 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     "table" | "inline-table" => Display::Table,
                     "table-row" | "table-header-group" | "table-body-group" => Display::TableRow,
                     "table-cell" => Display::TableCell,
-                    "inline" | "inline-block" | "inline-flex" => Display::Inline,
+                    "inline" => Display::Inline,
+                    "inline-block" | "inline-flex" | "inline-grid" => {
+                        style.inline_box = true;
+                        Display::Inline
+                    }
                     _ => Display::Block,
                 }
             }
@@ -556,10 +569,12 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "flex-grow" => { style.flex_grow = value.parse().unwrap_or(0.0); style.has_flex = true; }
             "flex-shrink" => { style.flex_shrink = value.parse().unwrap_or(1.0); style.has_flex = true; }
             "position" => {
-                style.position = match value {
+                style.position = match value.trim() {
                     "absolute" => Some(Position::Absolute),
-                    "relative" => Some(Position::Relative),
-                    "fixed" | "sticky" => Some(Position::Absolute),
+                    // A sticky box stays in the flow; without scrolling it does not move.
+                    "relative" | "sticky" => Some(Position::Relative),
+                    "fixed" => Some(Position::Absolute),
+                    "static" => None,
                     _ => Some(Position::Relative),
                 }
             }
@@ -721,6 +736,9 @@ impl Style {
         }
         if from.direction != Direction::Row {
             self.direction = from.direction;
+        }
+        if from.inline_box {
+            self.inline_box = true;
         }
         if from.has_display {
             self.display = from.display;
@@ -1066,7 +1084,8 @@ fn tracks(value: &str) -> Vec<Track> {
             if let Some((count, list)) = inner.split_once(',') {
                 let count = count.trim();
                 if count.starts_with("auto-fit") || count.starts_with("auto-fill") {
-                    let (min_px, max_fr) = min_max_of(list).unwrap_or((280.0, 1.0));
+                    let (min_px, _, max_fr) = min_max_of(list).unwrap_or((280.0, None, Some(1.0)));
+                    let max_fr = max_fr.unwrap_or(1.0);
                     out.push(if count.starts_with("auto-fit") {
                         Track::AutoFit { min_px, max_fr }
                     } else {
@@ -1085,8 +1104,12 @@ fn tracks(value: &str) -> Vec<Track> {
     }
 
     for token in rest.split_whitespace() {
-        if let Some((min_px, max_fr)) = min_max_of(token) {
-            out.push(Track::MinMax { min_px, max_fr });
+        if let Some((min_px, max_px, max_fr)) = min_max_of(token) {
+            out.push(Track::MinMax {
+                min_px,
+                max_px,
+                max_fr,
+            });
         } else if let Some(fr) = token.strip_suffix("fr") {
             out.push(Track::Fr(fr.parse().unwrap_or(1.0)));
         } else if token == "auto" || token.starts_with("fit-content") {
@@ -1101,17 +1124,20 @@ fn tracks(value: &str) -> Vec<Track> {
 }
 
 /// `minmax(280px, 1fr)` as (minimum in pixels, maximum in fractions).
-fn min_max_of(value: &str) -> Option<(f32, f32)> {
+fn min_max_of(value: &str) -> Option<(f32, Option<f32>, Option<f32>)> {
     let inner = value.trim().strip_prefix("minmax(")?.strip_suffix(')')?;
     let (min, max) = inner.split_once(',')?;
-    let min_px = px(min.trim()).unwrap_or(0.0);
+    let min_px = resolve_px(min.trim(), ROOT_FONT).unwrap_or(0.0);
+    let max = max.trim();
     let max_fr = max
-        .trim()
         .strip_suffix("fr")
-        .and_then(|value| value.trim().parse::<f32>().ok())
-        .or_else(|| px(max.trim()))
-        .unwrap_or(1.0);
-    Some((min_px, max_fr))
+        .and_then(|value| value.trim().parse::<f32>().ok());
+    let max_px = if max_fr.is_some() {
+        None
+    } else {
+        resolve_px(max, ROOT_FONT)
+    };
+    Some((min_px, max_px, max_fr))
 }
 
 fn px(value: &str) -> Option<f32> {

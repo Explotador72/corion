@@ -102,6 +102,20 @@ impl Layout {
                 layout.size.width, layout.size.height, style.width, style.height
             );
         }
+        if std::env::var_os("CORION_TRACE").is_some()
+            && self.labels.get(&node).map(|l| l.starts_with("aside") || l.starts_with("div.layout")).unwrap_or(false)
+        {
+            eprintln!(
+                "corion: {:?} pos={:?} display={:?} x={:.0} y={:.0} w={:.0} h={:.0}",
+                self.labels.get(&node),
+                style.position,
+                style.display,
+                x,
+                y,
+                layout.size.width,
+                layout.size.height
+            );
+        }
         out.push(Box {
             x,
             y,
@@ -287,6 +301,23 @@ pub fn layout_with(
     )
     .map_err(|e| format!("layout failed: {e}"))?;
 
+    if std::env::var_os("CORION_TRACE").is_some() {
+        for (id, label) in labels.iter() {
+            if label != "div.layout" {
+                continue;
+            }
+            let style = styles.get(id).cloned().unwrap_or_default();
+            eprintln!("corion: layout tracks {:?}", style.grid_columns);
+            for child in tree.children(*id).unwrap_or_default() {
+                if let Ok(place) = tree.layout(child) {
+                    eprintln!(
+                        "   {:.0}x{:.0} at ({:.0},{:.0}) -> {:?}",
+                        place.size.width, place.size.height, place.location.x, place.location.y, labels.get(&child)
+                    );
+                }
+            }
+        }
+    }
     Ok(Layout {
         tree,
         root,
@@ -658,6 +689,21 @@ fn build_node(
             effective.position
         );
     }
+    if std::env::var_os("CORION_TRACE").is_some()
+        && node.attr("class").map(|c| c.contains("ribbon")).unwrap_or(false)
+    {
+        eprintln!(
+            "corion: ribbon display={:?} inline_box={} width={:?} shrink={}",
+            effective.display, effective.inline_box, effective.width, effective.shrink_to_fit
+        );
+    }
+    // An inline-level box shrinks to its content instead of filling the line.
+    if effective.inline_box && matches!(effective.width, Length::Auto) {
+        effective.width = Length::Px(0.0);
+        effective.min_width = Length::Auto;
+        effective.max_width = Length::Percent(100.0);
+        effective.shrink_to_fit = true;
+    }
     let taffy_style = to_taffy(&effective);
         eprintln!(
             "corion: hero display={:?} columns={} rows={} auto_flow={:?}",
@@ -842,7 +888,12 @@ fn to_taffy(style: &Style) -> taffy::Style {
             height: LengthPercentage::length(style.gap),
         },
         size: Size {
-            width: dimension(style.width),
+            // An inline-level box is as wide as its content, not as wide as the line.
+            width: if style.inline_box || style.shrink_to_fit {
+                Dimension::fit_content()
+            } else {
+                dimension(style.width)
+            },
             height: dimension(style.height),
         },
         padding: pixels(style.padding),
@@ -934,9 +985,17 @@ fn track(value: &Track) -> GridTemplateComponent<String> {
             MinTrackSizingFunction::auto(),
             MaxTrackSizingFunction::auto(),
         ),
-        Track::MinMax { min_px, max_fr } => single(
+        Track::MinMax {
+            min_px,
+            max_px,
+            max_fr,
+        } => single(
             MinTrackSizingFunction::length(min_px),
-            MaxTrackSizingFunction::fr(max_fr.max(0.01)),
+            match (max_px, max_fr) {
+                (Some(pixels), _) => MaxTrackSizingFunction::length(pixels),
+                (None, Some(weight)) => MaxTrackSizingFunction::fr(weight.max(0.01)),
+                _ => MaxTrackSizingFunction::auto(),
+            },
         ),
         Track::AutoFit { min_px, max_fr } | Track::AutoFill { min_px, max_fr } => {
             // taffy knows how to generate these tracks against the container width.
