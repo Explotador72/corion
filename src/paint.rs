@@ -361,28 +361,63 @@ pub fn paint(
             }
         }
 
-        if style.border > 0.0 && node.width > 0.0 && node.height > 0.0 {
+        // A border is drawn side by side, not as one stroke: `border-left: 4px` alone
+        // leaves the other three at zero, and a uniform stroke painted nothing at all --
+        // the blockquote's brass rule and every tab underline were missing.
+        let widths = style.border_widths();
+        let has_side = widths.iter().any(|width| *width > 0.0);
+        if has_side && node.width > 0.0 && node.height > 0.0 {
             let mut paint = Paint::default();
             paint.set_color(style.border_color);
             paint.anti_alias = true;
-            let inset = style.border / 2.0;
-            let path = rounded_rect(
-                node.x + inset,
-                node.y + inset,
-                (node.width - style.border).max(1.0),
-                (node.height - style.border).max(1.0),
-                (radius_of(style, node.width, node.height) - inset).max(0.0),
-            );
-            pixmap.stroke_path(
-                &path,
-                &paint,
-                &tiny_skia::Stroke {
-                    width: style.border,
-                    ..Default::default()
-                },
-                Transform::identity(),
-                None,
-            );
+            let radius = radius_of(style, node.width, node.height);
+            let uniform = widths[0] > 0.0 && widths[1] > 0.0 && widths[2] > 0.0 && widths[3] > 0.0
+                && widths[0] == widths[1]
+                && widths[1] == widths[2]
+                && widths[2] == widths[3];
+            if uniform {
+                let inset = widths[0] / 2.0;
+                let path = rounded_rect(
+                    node.x + inset,
+                    node.y + inset,
+                    (node.width - widths[0]).max(1.0),
+                    (node.height - widths[0]).max(1.0),
+                    (radius - inset).max(0.0),
+                );
+                pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &tiny_skia::Stroke {
+                        width: widths[0],
+                        ..Default::default()
+                    },
+                    Transform::identity(),
+                    None,
+                );
+            } else {
+                // One strip per side, each the width its own declaration asks for.
+                let sides = [
+                    (node.x, node.y, node.width, widths[0]),
+                    (node.x + node.width - widths[1], node.y, widths[1], node.height),
+                    (node.x, node.y + node.height - widths[2], node.width, widths[2]),
+                    (node.x, node.y, widths[3], node.height),
+                ];
+                for (x, y, width, height) in sides {
+                    if width <= 0.0 || height <= 0.0 {
+                        continue;
+                    }
+                    if let Some(rect) = tiny_skia::Rect::from_xywh(x, y, width, height) {
+                        let path = tiny_skia::PathBuilder::from_rect(rect);
+                        pixmap.fill_path(
+                            &path,
+                            &paint,
+                            FillRule::Winding,
+                            Transform::identity(),
+                            None,
+                        );
+                    }
+                }
+            }
         }
 
         if node.canvas {
