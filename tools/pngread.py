@@ -73,14 +73,14 @@ def main():
     path = sys.argv[1]
     width, height, pixels = read(path)
     x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
-    threshold = int(sys.argv[6]) if len(sys.argv) > 6 else 430
+    threshold = int(sys.argv[6]) if len(sys.argv) > 6 else 150
     left = width
     right = -1
     for y in range(max(0, y0), min(height, y1)):
         for x in range(max(0, x0), min(width, x1)):
             index = (y * width + x) * 4
             brightness = pixels[index] * 299 + pixels[index + 1] * 587 + pixels[index + 2] * 114
-            if brightness > threshold:
+            if brightness // 1000 > threshold:
                 left = min(left, x)
                 right = max(right, x)
     if right < 0:

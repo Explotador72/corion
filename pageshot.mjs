@@ -12,12 +12,14 @@ if (!file || !existsSync(file)) {
 }
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-const PORT = 9551;
+const PORT = 9500 + (process.pid % 400);
 const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--hide-scrollbars', '--force-device-scale-factor=1',
   `--remote-debugging-port=${PORT}`,
-  '--user-data-dir=C:/Core/IA-Local/temp/corion/chrome-page',
+  // One profile per run: a Chrome that dies without cleaning leaves a lock behind, and the
+  // next capture waits on it forever.
+  `--user-data-dir=C:/Core/IA-Local/temp/corion/chrome-page-${process.pid}`,
   `--window-size=${width},${height}`, 'about:blank',
 ], { stdio: 'ignore' });
 
