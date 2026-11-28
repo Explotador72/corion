@@ -290,9 +290,8 @@ impl TextEngine {
             };
             for glyph in run.glyphs {
                 // The baseline sits this far below the line box top: measured against the browser.
-                let factor: f32 = std::env::var("CORION_BASELINE").ok().and_then(|value| value.parse().ok()).unwrap_or(0.73);
-                let leading = -(style.line_height - style.font_size) * factor;
-                let physical = glyph.physical((x + shift, y + run.line_y - leading), 1.0);
+                // cosmic-text hands back the baseline directly: no half-leading to undo.
+                let physical = glyph.physical((x + shift, y + run.line_y), 1.0);
                 let mut pixels: Vec<(i32, i32, cosmic_text::Color)> = Vec::new();
                 self.swash_cache.with_pixels(
                     &mut self.font_system,

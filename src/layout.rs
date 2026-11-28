@@ -863,7 +863,8 @@ fn build_node(
                         },
                     );
                     children.push(cap);
-                    first_letter_size = cap_width + 4.0;
+                    let extra: f32 = std::env::var("CORION_CAP").ok().and_then(|value| value.parse().ok()).unwrap_or(4.0);
+                    first_letter_size = cap_width + extra;
                     first_letter_height = cap_style.line_height * 2.0;
                     first_letter_height = cap_style.line_height * 2.0;
                 }
