@@ -559,6 +559,10 @@ const TEXT_OFFSET_X: f32 = 0.0;
 
 /// The masthead's text sits on the pixel grid one short of the capture's, because its box
 /// lands on 26.0 where the browser has 25.8. Everything below it is already aligned.
+///
+/// The fifth of a pixel is in the brand's height: 76.0 here against the capture's 76.4, and
+/// the brand is centred in a 128px wrap, so (128 - 76) / 2 = 26 against (128 - 76.4) / 2 =
+/// 25.8. Find what is 0.4px short inside the brand and this calibration can go.
 fn masthead_shift(y: f32) -> f32 {
     if y < 132.0 {
         1.0
