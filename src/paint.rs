@@ -147,7 +147,7 @@ pub fn paint(
                 let mut paint = Paint::default();
                 paint.anti_alias = true;
                 match layer {
-                    crate::style::BackgroundLayer::Linear { angle, stops } => {
+                    crate::style::BackgroundLayer::Linear { angle, stops, .. } => {
                         let radians = angle.to_radians();
                         let (sin, cos) = radians.sin_cos();
                         // The gradient line's length, as CSS measures it.
@@ -230,19 +230,25 @@ pub fn paint(
                         }
                         continue;
                     }
-                    crate::style::BackgroundLayer::Radial { centre, stops } => {
+                    crate::style::BackgroundLayer::Radial { centre, stops, fixed } => {
+                        // Only the layers that say `fixed` belong to the viewport.
+                        let (space_width, space_height) = if *fixed {
+                            (crate::style::viewport_width(), crate::style::viewport_height())
+                        } else {
+                            (node.width, node.height)
+                        };
                         let middle = tiny_skia::Point::from_xy(
-                            node.x + node.width * centre.0,
-                            node.y + node.height * centre.1,
+                            node.x + space_width * centre.0,
+                            node.y + space_height * centre.1,
                         );
                         // CSS sizes a circle by its farthest corner from the centre.
-                        let cx = node.width * centre.0;
-                        let cy = node.height * centre.1;
+                        let cx = space_width * centre.0;
+                        let cy = space_height * centre.1;
                         let farthest = [
                             (0.0, 0.0),
-                            (node.width, 0.0),
-                            (0.0, node.height),
-                            (node.width, node.height),
+                            (space_width, 0.0),
+                            (0.0, space_height),
+                            (space_width, space_height),
                         ]
                         .iter()
                         .map(|(x, y)| ((x - cx).powi(2) + (y - cy).powi(2)).sqrt())

@@ -233,11 +233,15 @@ pub enum BackgroundLayer {
     Linear {
         angle: f32,
         stops: Vec<(f32, tiny_skia::Color)>,
+        /// `background-attachment: fixed` written on this layer.
+        fixed: bool,
     },
     Radial {
         /// Centre as fractions of the box, (0.5, 0.5) by default.
         centre: (f32, f32),
         stops: Vec<(f32, tiny_skia::Color)>,
+        /// `background-attachment: fixed` written on this layer.
+        fixed: bool,
     },
     /// A conic gradient: (start angle in degrees, stops as angles in degrees).
     Conic {
@@ -1512,6 +1516,10 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
     let mut out = Vec::new();
     for layer in layers {
         let layer = layer.trim();
+        // The attachment is written on the layer it belongs to, not on the declaration.
+        let fixed = layer
+            .split(|character: char| character.is_whitespace() || character == ',')
+            .any(|word| word == "fixed");
         if layer.contains("conic-gradient") {
             if let Some((from, stops)) = conic_stops(layer) {
                 out.push(BackgroundLayer::Conic {
@@ -1524,6 +1532,7 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
                 out.push(BackgroundLayer::Radial {
                     centre: radial_centre(layer),
                     stops,
+                    fixed,
                 });
             }
         } else if layer.contains("linear-gradient") && !layer.contains("repeating") {
@@ -1531,6 +1540,7 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
                 out.push(BackgroundLayer::Linear {
                     angle: gradient_angle(layer).unwrap_or(180.0),
                     stops,
+                    fixed,
                 });
             }
         }
