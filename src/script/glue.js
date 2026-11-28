@@ -69,6 +69,11 @@
         else if (where === 'beforebegin' || where === 'afterend') { __insertSiblingHTML(id, String(html), where === 'afterend'); }
         else { __insertHTML(id, String(html)); }
       },
+      // A <template> exposes its content through .content; the page clones it to
+      // build the crew list. The parser already keeps those children on the element.
+      get content() {
+        return this.firstElementChild || (this.children && this.children[0]) || null;
+      },
       cloneNode() {
         const holder = document.createElement('div');
         holder.innerHTML = __outerHTML(id);
