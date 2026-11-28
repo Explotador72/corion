@@ -1147,6 +1147,14 @@ fn to_taffy(style: &Style) -> taffy::Style {
             Align::Stretch => AlignItems::STRETCH,
             _ => AlignItems::START,
         },
+        // `place-items` centres a grid's items in its column; without this the compass
+        // sat against the card's left edge instead of in the middle.
+        justify_items: match style.justify_items {
+            Align::Center => JustifyItems::CENTER,
+            Align::End => JustifyItems::END,
+            Align::Stretch => JustifyItems::STRETCH,
+            _ => JustifyItems::START,
+        },
         gap: Size {
             width: LengthPercentage::length(style.gap),
             height: LengthPercentage::length(style.gap),

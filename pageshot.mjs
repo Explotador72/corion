@@ -46,6 +46,14 @@ const attached = await send('Target.attachToTarget', { targetId: target.result.t
 const session = attached.result.sessionId;
 await send('Page.enable', {}, session);
 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
+// The engine paints a still frame, so the reference is taken in the state the page
+// itself declares for reduced motion: its own CSS turns the animations off.
+await send('Emulation.setEmulatedMedia', {
+  features: [
+    { name: 'prefers-reduced-motion', value: 'reduce' },
+    { name: 'prefers-color-scheme', value: 'dark' },
+  ],
+}, session);
 await send('Page.navigate', { url: pathToFileURL(file).href }, session);
 await new Promise((r) => setTimeout(r, 3000));
 const shot = await send('Page.captureScreenshot', { format: 'png', fromSurface: true }, session);

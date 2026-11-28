@@ -552,6 +552,17 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
                 style.has_margin = true;
             }
+            "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
+                // The longhands: a page uses them as often as the shorthand.
+                let side: usize = match name.as_str() {
+                    "padding-top" => 0,
+                    "padding-right" => 1,
+                    "padding-bottom" => 2,
+                    _ => 3,
+                };
+                style.padding[side] = resolve_px(value, style.font_size).unwrap_or(0.0);
+                style.has_padding = true;
+            }
             "padding-inline" => {
                 let parts: Vec<&str> = value.split_whitespace().collect();
                 let first = parts.first().copied().unwrap_or("0");

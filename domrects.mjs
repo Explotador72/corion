@@ -43,6 +43,12 @@ const attached = await send('Target.attachToTarget', { targetId: target.result.t
 const session = attached.result.sessionId;
 await send('Page.enable', {}, session);
 await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, session);
+await send('Emulation.setEmulatedMedia', {
+  features: [
+    { name: 'prefers-reduced-motion', value: 'reduce' },
+    { name: 'prefers-color-scheme', value: 'dark' },
+  ],
+}, session);
 await send('Page.navigate', { url: pathToFileURL(file).href }, session);
 await new Promise((r) => setTimeout(r, 3000));
 
