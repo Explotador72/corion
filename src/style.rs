@@ -202,6 +202,7 @@ pub struct Style {
     pub wrap: bool,
     pub justify: Align,
     pub align: Align,
+    pub justify_items: Align,
     pub gap: f32,
     pub width: Length,
     pub height: Length,
@@ -209,6 +210,8 @@ pub struct Style {
     pub max_width: Length,
     pub padding: [f32; 4],
     pub margin: [f32; 4],
+    /// Sides whose margin is `auto`, which is how a block centres itself.
+    pub margin_auto: [bool; 4],
     pub border: f32,
     pub border_color: Color,
     pub background: Color,
@@ -280,6 +283,7 @@ impl Default for Style {
             wrap: false,
             justify: Align::Start,
             align: Align::Stretch,
+            justify_items: Align::Stretch,
             gap: 0.0,
             width: Length::Auto,
             height: Length::Auto,
@@ -287,6 +291,7 @@ impl Default for Style {
             max_width: Length::Auto,
             padding: [0.0; 4],
             margin: [0.0; 4],
+            margin_auto: [false; 4],
             border: 0.0,
             border_color: Color::TRANSPARENT,
             background: Color::TRANSPARENT,
@@ -418,13 +423,89 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "flex-wrap" => style.wrap = value.starts_with("wrap") && !value.starts_with("wrap-reverse") || value == "wrap",
             "justify-content" => style.justify = align_of(value, Align::Start),
             "align-items" => style.align = align_of(value, Align::Stretch),
+            "justify-items" => style.justify_items = align_of(value, Align::Stretch),
+            "place-items" => {
+                let mut parts = value.split_whitespace();
+                let first = parts.next().unwrap_or("stretch");
+                let second = parts.next().unwrap_or(first);
+                style.align = align_of(first, Align::Stretch);
+                style.justify_items = align_of(second, Align::Stretch);
+            }
             "gap" => { style.gap = resolve_px(value, style.font_size).unwrap_or(0.0); style.has_gap = true; }
             "width" => { style.width = length(value); style.has_width = true; }
             "height" => { style.height = length(value); style.has_height = true; }
             "min-width" => style.min_width = length(value),
             "max-width" => style.max_width = length(value),
             "padding" => { style.padding = box_sides(value); style.has_padding = true; }
-            "margin" => { style.margin = box_sides(value); style.has_margin = true; }
+            "margin" => {
+                style.margin = box_sides(value);
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                let auto = |part: Option<&&str>| part.map(|part| part.trim() == "auto").unwrap_or(false);
+                style.margin_auto = match parts.len() {
+                    1 => [auto(parts.first()); 4],
+                    2 => [auto(parts.first()), auto(parts.get(1)), auto(parts.first()), auto(parts.get(1))],
+                    3 => [auto(parts.first()), auto(parts.get(1)), auto(parts.get(2)), auto(parts.get(1))],
+                    4 => [auto(parts.first()), auto(parts.get(1)), auto(parts.get(2)), auto(parts.get(3))],
+                    _ => [false; 4],
+                };
+                style.has_margin = true;
+            }
+            "margin-inline" => {
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                let first = parts.first().copied().unwrap_or("0");
+                let second = parts.get(1).copied().unwrap_or(first);
+                style.margin_auto[1] = first.trim() == "auto";
+                style.margin_auto[3] = second.trim() == "auto";
+                if first.trim() != "auto" {
+                    style.margin[1] = resolve_px(first, style.font_size).unwrap_or(0.0);
+                }
+                if second.trim() != "auto" {
+                    style.margin[3] = resolve_px(second, style.font_size).unwrap_or(0.0);
+                }
+                style.has_margin = true;
+            }
+            "margin-block" => {
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                let first = parts.first().copied().unwrap_or("0");
+                let second = parts.get(1).copied().unwrap_or(first);
+                if first.trim() != "auto" {
+                    style.margin[0] = resolve_px(first, style.font_size).unwrap_or(0.0);
+                }
+                if second.trim() != "auto" {
+                    style.margin[2] = resolve_px(second, style.font_size).unwrap_or(0.0);
+                }
+                style.has_margin = true;
+            }
+            "margin-left" | "margin-right" | "margin-top" | "margin-bottom" => {
+                let side = match name.as_str() {
+                    "margin-top" => 0,
+                    "margin-right" => 1,
+                    "margin-bottom" => 2,
+                    _ => 3,
+                };
+                if value.trim() == "auto" {
+                    style.margin_auto[side] = true;
+                } else {
+                    style.margin[side] = resolve_px(value, style.font_size).unwrap_or(0.0);
+                }
+                style.has_margin = true;
+            }
+            "padding-inline" => {
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                let first = parts.first().copied().unwrap_or("0");
+                let second = parts.get(1).copied().unwrap_or(first);
+                style.padding[1] = resolve_px(first, style.font_size).unwrap_or(0.0);
+                style.padding[3] = resolve_px(second, style.font_size).unwrap_or(0.0);
+                style.has_padding = true;
+            }
+            "padding-block" => {
+                let parts: Vec<&str> = value.split_whitespace().collect();
+                let first = parts.first().copied().unwrap_or("0");
+                let second = parts.get(1).copied().unwrap_or(first);
+                style.padding[0] = resolve_px(first, style.font_size).unwrap_or(0.0);
+                style.padding[2] = resolve_px(second, style.font_size).unwrap_or(0.0);
+                style.has_padding = true;
+            }
             "box-sizing" => style.content_box = value.starts_with("content"),
             "border" => {
                 // `1px solid #26264a`: the width and the colour, style keyword ignored.
@@ -727,6 +808,13 @@ impl Style {
         if from.has_padding {
             self.padding = from.padding;
             self.has_padding = true;
+        }
+        if from.margin_auto.iter().any(|side| *side) {
+            for side in 0..4 {
+                if from.margin_auto[side] {
+                    self.margin_auto[side] = true;
+                }
+            }
         }
         if from.has_margin {
             self.margin = from.margin;

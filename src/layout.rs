@@ -79,7 +79,7 @@ impl Layout {
     }
 
     fn walk(&self, node: NodeId, dx: f32, dy: f32, out: &mut Vec<Box>) {
-        self.walk_clipped(node, dx, dy, None, out);
+        self.walk_clipped(node, dx, dy, None, None, out);
     }
 
     fn walk_clipped(
@@ -88,13 +88,25 @@ impl Layout {
         dx: f32,
         dy: f32,
         clip: Option<(f32, f32, f32, f32)>,
+        centre_in: Option<(f32, f32, f32, f32)>,
         out: &mut Vec<Box>,
     ) {
         let Ok(layout) = self.tree.layout(node) else {
             return;
         };
-        let x = dx + layout.location.x;
-        let y = dy + layout.location.y;
+        let mut x = dx + layout.location.x;
+        let mut y = dy + layout.location.y;
+        let style_now = self.styles.get(&node).cloned().unwrap_or_default();
+        if style_now.position == Some(crate::style::Position::Absolute) {
+            if let Some((parent_x, parent_y, parent_width, parent_height)) = centre_in {
+                if style_now.inset[1].is_none() && style_now.inset[3].is_none() {
+                    x = parent_x + (parent_width - layout.size.width) / 2.0;
+                }
+                if style_now.inset[0].is_none() && style_now.inset[2].is_none() {
+                    y = parent_y + (parent_height - layout.size.height) / 2.0;
+                }
+            }
+        }
         let style = self.styles.get(&node).cloned().unwrap_or_default();
         if std::env::var_os("CORION_TRACE").is_some() && self.labels.get(&node).map(|l| l == "svg").unwrap_or(false) {
             eprintln!(
@@ -140,8 +152,16 @@ impl Layout {
         } else {
             clip
         };
+        let centres = style.display == Display::Grid
+            && style.align == crate::style::Align::Center
+            && style.justify_items == crate::style::Align::Center;
+        let centre = if centres {
+            Some((x, y, layout.size.width, layout.size.height))
+        } else {
+            None
+        };
         for child in self.tree.children(node).unwrap_or_default() {
-            self.walk_clipped(child, x, y, clip, out);
+            self.walk_clipped(child, x, y, clip, centre, out);
         }
     }
 }
@@ -833,11 +853,27 @@ fn to_taffy(style: &Style) -> taffy::Style {
         bottom: LengthPercentage::length(values[2]),
         left: LengthPercentage::length(values[3]),
     };
-    let margins = |values: [f32; 4]| Rect {
-        top: LengthPercentageAuto::length(values[0]),
-        right: LengthPercentageAuto::length(values[1]),
-        bottom: LengthPercentageAuto::length(values[2]),
-        left: LengthPercentageAuto::length(values[3]),
+    let margins = |values: [f32; 4], auto: [bool; 4]| Rect {
+        top: if auto[0] {
+            LengthPercentageAuto::auto()
+        } else {
+            LengthPercentageAuto::length(values[0])
+        },
+        right: if auto[1] {
+            LengthPercentageAuto::auto()
+        } else {
+            LengthPercentageAuto::length(values[1])
+        },
+        bottom: if auto[2] {
+            LengthPercentageAuto::auto()
+        } else {
+            LengthPercentageAuto::length(values[2])
+        },
+        left: if auto[3] {
+            LengthPercentageAuto::auto()
+        } else {
+            LengthPercentageAuto::length(values[3])
+        },
     };
 
     let mut columns: Vec<GridTemplateComponent<String>> = style.grid_columns.iter().map(track).collect();
@@ -897,7 +933,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
             height: dimension(style.height),
         },
         padding: pixels(style.padding),
-        margin: margins(style.margin),
+        margin: margins(style.margin, style.margin_auto),
         position: match style.position {
             Some(Position::Absolute) => taffy::Position::Absolute,
             _ => taffy::Position::Relative,
