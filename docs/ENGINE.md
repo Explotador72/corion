@@ -391,3 +391,21 @@ it either, since `tiny60` has nothing to cover it with.
 What is left is inside `draw`'s blit: it is called, the buffer shapes, and no pixel lands. The
 next thread is `run.glyphs` for that call -- whether the shaped run comes back with glyphs at
 12.8px in this context.
+### The line that breaks 1.4px early
+
+The deck's lede wraps into three lines here and two in the capture. The breaker says why:
+
+    corion: BREAK word="en" used=560.7 needed=23.7 available=576.8 max=628.0 indent=51.2
+
+`available` is 628 minus the drop cap's 51.2, and 560.7 + 23.7 is 1.4px over it. With the
+capture's cap width (45, measured) the available width would be 583 and the word would still
+not fit by 1.4px. The same sentence on line 3 -- no cap, same text -- measures 370 here and
+371 in the capture.
+
+So the accumulated advances differ by about a quarter of a percent, and on this line that is
+what decides whether one word fits. A negative letter-spacing of exactly that much
+(-0.0025em) measured worse (3.41% -> 3.49%) and did not recover the word: it moves every glyph
+off its grid without changing the break.
+
+The next measurement is the advance of a single long word at 18.02px in both renders, to
+separate a font-metrics difference from the accumulation itself.
