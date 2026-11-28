@@ -150,7 +150,9 @@ pub fn paint(
                     crate::style::BackgroundLayer::Linear { angle, stops } => {
                         let radians = angle.to_radians();
                         let (sin, cos) = radians.sin_cos();
-                        let half = node.width.max(node.height) / 2.0;
+                        // The gradient line's length, as CSS measures it.
+                        let half = (node.width * sin).abs().max(0.0) / 2.0
+                            + (node.height * cos).abs().max(0.0) / 2.0;
                         let centre_x = node.x + node.width / 2.0;
                         let centre_y = node.y + node.height / 2.0;
                         let from =
