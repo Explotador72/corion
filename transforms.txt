@@ -1,0 +1,8 @@
+.eyebrow => font-family:var(--font-mono);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase; color:var(--brass);margin:0
+85% => transform:translateX(30%)
+.brand p => margin:.15rem 0 0;font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:#e0c48c;opacity:.85
+.ribbon => display:inline-flex;align-items:center;gap:.5rem;background:var(--blood);color:#ffeccd; font-family:var(--font-mono);fon
+.btn:active => transform:translateY(1px);box-shadow:none
+to => transform:rotate(22deg)
+caption => caption-side:top;text-align:left;padding:.6rem .8rem;font-family:var(--font-mono); font-size:.75rem;letter-spacing:.14em
+input[type="checkbox"],input[type="radio => width:auto;accent-color:var(--blood);transform:translateY(1px)

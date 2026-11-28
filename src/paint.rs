@@ -173,7 +173,7 @@ pub fn paint(
                             match tiny_skia::RadialGradient::new(
                                 centre,
                                 centre,
-                                node.width.max(node.height) / 1.4,
+                                node.width.max(node.height) / radius_scale(),
                                 stops
                                     .iter()
                                     .map(|(offset, colour)| {
@@ -427,6 +427,15 @@ fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
         Some(percent) => width.min(height) * percent / 100.0,
         None => style.radius,
     }
+}
+
+/// Radial gradients are sized by a divisor of the box; tunable while checking a page
+/// against the browser.
+fn radius_scale() -> f32 {
+    std::env::var("CORION_RADIAL")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.2)
 }
 
 fn rounded_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> tiny_skia::Path {
