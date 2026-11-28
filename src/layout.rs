@@ -1199,7 +1199,18 @@ fn to_taffy(style: &Style) -> taffy::Style {
     let mut columns: Vec<GridTemplateComponent<String>> = style.grid_columns.iter().map(track).collect();
     let display = match style.display {
         Display::Flex | Display::InlineFlex => taffy::Display::Flex,
-        Display::Grid => taffy::Display::Grid,
+        Display::Grid => {
+            // A grid with no declared columns gets one that fills its own width. An
+            // `auto` track takes the item's max-content, and a form control's is wide
+            // enough to push a 358px field to 1440.
+            if columns.is_empty() {
+                columns.push(GridTemplateComponent::Single(MinMax {
+                    min: MinTrackSizingFunction::length(0.0),
+                    max: MaxTrackSizingFunction::fr(1.0),
+                }));
+            }
+            taffy::Display::Grid
+        }
         Display::Block | Display::Inline | Display::TableCell => taffy::Display::Block,
         Display::None => taffy::Display::None,
         // A table is a grid of equal columns: CSS tables and grids differ in the
