@@ -308,7 +308,7 @@ pub struct Style {
     pub inline_box: bool,
     pub shrink_to_fit: bool,
     /// A repeating stripe pattern: (period in px, colours, horizontal).
-    pub stripes: Option<(f32, Vec<tiny_skia::Color>, bool)>,
+    pub stripes: Option<(f32, Vec<(f32, tiny_skia::Color)>, bool)>,
     pub grid_columns: Vec<Track>,
     pub table_columns: usize,
     /// Set by the inline-flow heuristic: children get their intrinsic size here.
@@ -1323,7 +1323,7 @@ fn polygon_points(value: &str) -> Option<Vec<(f32, f32)>> {
 
 
 /// `repeating-linear-gradient(90deg, #a 0 3px, #b 3px 6px)` as (period, colours, horizontal).
-fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
+fn stripe_pattern(value: &str) -> Option<(f32, Vec<(f32, tiny_skia::Color)>, bool)> {
     let inner = value.trim();
     let start = inner.find("repeating-linear-gradient(")? + "repeating-linear-gradient(".len();
     let body = &inner[start..inner.rfind(')')?];
@@ -1366,7 +1366,8 @@ fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
     if period <= 0.5 {
         return None;
     }
-    Some((period, stops.iter().map(|(_, colour)| *colour).collect(), horizontal))
+    // The offsets matter: a repeating gradient alternates at the stops it declares.
+    Some((period, stops, horizontal))
 }
 
 

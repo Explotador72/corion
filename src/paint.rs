@@ -65,15 +65,15 @@ pub fn paint(
                         tiny_skia::Point::from_xy(node.x, node.y + period),
                     )
                 };
-                let step = 1.0 / (colours.len().max(2) - 1) as f32;
+                // Each band sits where the declaration puts it, in fractions of the period.
+                let scale = if *period > 0.001 { 1.0 / *period } else { 1.0 };
                 if let Some(shader) = tiny_skia::LinearGradient::new(
                     from,
                     to,
                     colours
                         .iter()
-                        .enumerate()
-                        .map(|(index, colour)| {
-                            tiny_skia::GradientStop::new(index as f32 * step, *colour)
+                        .map(|(offset, colour)| {
+                            tiny_skia::GradientStop::new((offset * scale).clamp(0.0, 1.0), *colour)
                         })
                         .collect(),
                     tiny_skia::SpreadMode::Repeat,
