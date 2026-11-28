@@ -445,12 +445,7 @@ fn parse_path(data: &str) -> Option<tiny_skia::Path> {
                 token.push(next);
                 chars.next();
             }
-            numbers.extend(
-                token
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|part| !part.is_empty())
-                    .map(|part| part.to_string()),
-            );
+            numbers.extend(scan_numbers(&token));
             apply_command(
                 &mut builder, command, &numbers, &mut cursor, &mut start, &mut last_control, &mut started,
             );
@@ -466,12 +461,7 @@ fn parse_path(data: &str) -> Option<tiny_skia::Path> {
                 token.push(next);
                 chars.next();
             }
-            numbers.extend(
-                token
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|part| !part.is_empty())
-                    .map(|part| part.to_string()),
-            );
+            numbers.extend(scan_numbers(&token));
             apply_command(
                 &mut builder, command, &numbers, &mut cursor, &mut start, &mut last_control, &mut started,
             );
@@ -481,6 +471,51 @@ fn parse_path(data: &str) -> Option<tiny_skia::Path> {
     }
 
     builder.finish()
+}
+
+
+/// The numbers of a path token, where a sign is itself a separator: `40-14` is two.
+fn scan_numbers(token: &str) -> Vec<String> {
+    let mut numbers = Vec::new();
+    let mut current = String::new();
+    let mut seen_digit = false;
+    let mut seen_dot = false;
+    for character in token.chars() {
+        match character {
+            ',' | ' ' | '\t' | '\n' | '\r' => {
+                if !current.is_empty() {
+                    numbers.push(std::mem::take(&mut current));
+                }
+                seen_digit = false;
+                seen_dot = false;
+            }
+            '+' | '-' => {
+                if !current.is_empty() && (seen_digit || seen_dot) {
+                    numbers.push(std::mem::take(&mut current));
+                }
+                current.push(character);
+                seen_digit = false;
+                seen_dot = false;
+            }
+            '.' => {
+                if seen_dot && !current.is_empty() {
+                    numbers.push(std::mem::take(&mut current));
+                }
+                current.push(character);
+                seen_dot = true;
+            }
+            other => {
+                current.push(other);
+                if other.is_ascii_digit() {
+                    seen_digit = true;
+                }
+            }
+        }
+    }
+    if !current.is_empty() {
+        numbers.push(current);
+    }
+    numbers
 }
 
 fn value(numbers: &[String], index: usize) -> Option<f32> {
