@@ -624,6 +624,20 @@ fn build_node(
         return Ok(None);
     }
 
+    // A control with no content still occupies one line of text. Its padding and border
+    // are already right and its content box measured zero, so an input came out at 19.6
+    // where the capture has 47.6.
+    if matches!(
+        node.tag.to_ascii_lowercase().as_str(),
+        "input" | "select" | "textarea"
+    ) && effective.height == Length::Auto
+    {
+        effective.height = Length::Px(
+            effective.line_height + effective.padding[0] + effective.padding[2]
+                + effective.border * 2.0,
+        );
+    }
+
     // A horizontal flow gives its items their intrinsic box: this is what makes an
     // empty input one line tall and 173px wide.
     if effective.display == Display::Flex && effective.direction == Direction::Row {
