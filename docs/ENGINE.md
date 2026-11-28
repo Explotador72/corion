@@ -226,3 +226,48 @@ The global sort wins the mean and loses msd_deck; the tree order does the opposi
 by index instead changes nothing, because the boxes that matter are not positioned. The
 exact rule — z-index among siblings of the same stacking context, parent always behind
 its own content — is the pending fix.
+## Measure, then change: the parity log
+
+The engine now renders a page written for a browser to **3.95%** block difference at
+1440x900, with the 21 real cards at **7.9%** and 49 tests green. The route, and what each
+step cost or earned:
+
+| Change | Page | Note |
+|---|---|---|
+| Starting point of this push | 10.01% | layout and palette already right |
+| `line-height` as a ratio of the final font size | 9.65% | every heading had a 15px line box |
+| Browser type defaults (bold headings, italic, mono, small) | 9.38% | headings were rendering at 400 |
+| `clamp()/min()/max()` evaluated with their real bounds | 9.38% | the skull logo was 86px, not 64 |
+| Drop cap as a float, one line breaker for measure and paint | 9.12% | a three-line lede measured five |
+| Baseline: cosmic-text's `line_y` is already the baseline | 8.87% | 8px of invented half-leading |
+| Per-side borders | 8.43% | the masthead was 3px short |
+| `place-items` centring a grid's items | 8.64% | the compass sat against the left edge |
+| Declared gradient stop offsets + per-layer `fixed` | 8.14% | `transparent 55%` was read as 1.0 |
+| Background stack, and a gradient painted twice | **4.07%** | the biggest single jump |
+| SVG: gradient strokes, path numbers split on the sign, gradient fills | 4.00% | the skull had one bone and no shading |
+| Text shadow: a list, with a real blur | 4.00% | the gold halo is two shadows, not one |
+| CSS gradient line length `|W sin| + |H cos|` | 3.97% | the masthead vignette never reached its dark end |
+| Drop cap float margin `.15em` of its own size | **3.95%** | `en` fitted where it should not |
+
+### What the gate says
+
+`examples/myrects` (which now runs the page's scripts, like `shot`), `examples/rectdiff`
+and `examples/heat` are the regression gate: element boxes within a pixel of the browser's
+`getBoundingClientRect`, and no 72px cell above 3%.
+
+- **28 elements** are off by more than a pixel out of 275 compared.
+- The worst cells are the masthead row (13-15%), where the `::after` glint is not painted.
+- The page is **73px taller** than the capture, accumulated below the fold.
+
+### The plan, in order of impact
+
+1. The masthead `::after`: its shader, path and parameters are identical to the ones
+   `examples/glint` paints directly, and the engine's fill writes nothing. Open.
+2. `<caption>`: it is being placed as a grid cell, which squeezes the header row to four
+   lines and makes the loot table 200px too tall.
+3. Line breaking in the paragraphs below the fold (the first one now matches).
+4. Inline alignment, generic font families, real floats, table sections, absolute
+   containing blocks, flex wrap, grid auto-flow, rounded-corner clipping, box-shadow blur,
+   blur caching (the render is 8.8s because of it), SVG `userSpaceOnUse`/`use`/`text`,
+   `background-size`, `filter`, animations, glyph rasterisation (a 1.5% floor), and the gate
+   itself.
