@@ -498,9 +498,9 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "height" => { style.height = length(value); style.has_height = true; }
             "min-width" => style.min_width = length(value),
             "max-width" => style.max_width = length(value),
-            "padding" => { style.padding = box_sides(value); style.has_padding = true; }
+            "padding" => { style.padding = box_sides(value, style.font_size); style.has_padding = true; }
             "margin" => {
-                style.margin = box_sides(value);
+                style.margin = box_sides(value, style.font_size);
                 let parts: Vec<&str> = value.split_whitespace().collect();
                 let auto = |part: Option<&&str>| part.map(|part| part.trim() == "auto").unwrap_or(false);
                 style.margin_auto = match parts.len() {
@@ -1685,8 +1685,9 @@ fn length_token(token: &str) -> Option<f32> {
 }
 
 /// `padding: 8px` fills all four sides; the four-value form is top, right, bottom, left.
-fn box_sides(value: &str) -> [f32; 4] {
-    let parts: Vec<f32> = box_values(value, ROOT_FONT).to_vec();
+fn box_sides(value: &str, font_basis: f32) -> [f32; 4] {
+    // `em` in a margin or a padding is the element's own font size.
+    let parts: Vec<f32> = box_values(value, font_basis).to_vec();
     match parts.len() {
         1 => [parts[0]; 4],
         2 => [parts[0], parts[1], parts[0], parts[1]],
