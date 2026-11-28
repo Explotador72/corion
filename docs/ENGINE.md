@@ -209,3 +209,20 @@ engine decided; `CORION_NO_LAYERS=1` and `CORION_RADIAL=<scale>` help profiling 
 The same file at 1024x768 renders without changes to the engine and measures **11.1%**
 against Chromium, which is the same order as the 10.0% at 1440x900: the grid, the
 `clamp()` type scale and the wrap points follow the viewport as they should.
+### The z-index trade-off (open)
+
+A card that declares a high `z-index` on its own root is painted by the engine *after*
+its children, because the painter sorts the flat box list globally by that index; CSS
+would order siblings inside the card and keep the root behind its content. Measured both
+ways:
+
+| Painter order | 21 cards mean | msd_deck |
+|---|---|---|
+| Global sort by z-index (current) | **7.9%** | 33.5% |
+| Tree order, no sort | 9.8% | **20.1%** |
+
+The global sort wins the mean and loses msd_deck; the tree order does the opposite
+(metadata_stripper 16 -> 25, win_tweaker 19 -> 30, spotzero 18 -> 24). Ordering siblings
+by index instead changes nothing, because the boxes that matter are not positioned. The
+exact rule — z-index among siblings of the same stacking context, parent always behind
+its own content — is the pending fix.
