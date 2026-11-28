@@ -128,82 +128,71 @@ pub fn paint(
                 node.width, node.height, style.background_layers.len(), style.background
             );
         }
-        if !style.background_layers.is_empty() && node.width > 0.0 && node.height > 0.0 {
-            let width = node.width.ceil().max(1.0) as u32;
-            let height = node.height.ceil().max(1.0) as u32;
-            if let Some(mut layer_pixmap) = Pixmap::new(width, height) {
-                let local = rounded_rect(0.0, 0.0, node.width, node.height, radius_of(style, node.width, node.height));
-                for layer in style.background_layers.iter().rev() {
-                    let mut paint = Paint::default();
-                    paint.anti_alias = true;
-                    match layer {
-                        crate::style::BackgroundLayer::Linear { angle, stops } => {
-                            let radians = angle.to_radians();
-                            let (sin, cos) = radians.sin_cos();
-                            let half = node.width.max(node.height) / 2.0;
-                            let from = tiny_skia::Point::from_xy(
-                                node.width / 2.0 - sin * half,
-                                node.height / 2.0 + cos * half,
-                            );
-                            let to = tiny_skia::Point::from_xy(
-                                node.width / 2.0 + sin * half,
-                                node.height / 2.0 - cos * half,
-                            );
-                            match tiny_skia::LinearGradient::new(
-                                from,
-                                to,
-                                stops
-                                    .iter()
-                                    .map(|(offset, colour)| {
-                                        tiny_skia::GradientStop::new(*offset, *colour)
-                                    })
-                                    .collect(),
-                                tiny_skia::SpreadMode::Pad,
-                                Transform::identity(),
-                            ) {
-                                Some(shader) => paint.shader = shader,
-                                None => continue,
-                            }
-                        }
-                        crate::style::BackgroundLayer::Radial { centre, stops } => {
-                            let centre = tiny_skia::Point::from_xy(
-                                node.width * centre.0,
-                                node.height * centre.1,
-                            );
-                            match tiny_skia::RadialGradient::new(
-                                centre,
-                                centre,
-                                node.width.max(node.height) / radius_scale(),
-                                stops
-                                    .iter()
-                                    .map(|(offset, colour)| {
-                                        tiny_skia::GradientStop::new(*offset, *colour)
-                                    })
-                                    .collect(),
-                                tiny_skia::SpreadMode::Pad,
-                                Transform::identity(),
-                            ) {
-                                Some(shader) => paint.shader = shader,
-                                None => continue,
-                            }
+        // Tiny boxes with a gradient are rare and the composite is not free.
+        if !style.background_layers.is_empty() && node.width > 16.0 && node.height > 16.0 {
+            let path = rounded_rect(
+                node.x,
+                node.y,
+                node.width,
+                node.height,
+                radius_of(style, node.width, node.height),
+            );
+            let radius = node.width.max(node.height) / radius_scale();
+            // CSS paints the first declared layer on top: walk the list backwards.
+            for layer in style.background_layers.iter().rev() {
+                let mut paint = Paint::default();
+                paint.anti_alias = true;
+                match layer {
+                    crate::style::BackgroundLayer::Linear { angle, stops } => {
+                        let radians = angle.to_radians();
+                        let (sin, cos) = radians.sin_cos();
+                        let half = node.width.max(node.height) / 2.0;
+                        let centre_x = node.x + node.width / 2.0;
+                        let centre_y = node.y + node.height / 2.0;
+                        let from =
+                            tiny_skia::Point::from_xy(centre_x - sin * half, centre_y + cos * half);
+                        let to =
+                            tiny_skia::Point::from_xy(centre_x + sin * half, centre_y - cos * half);
+                        match tiny_skia::LinearGradient::new(
+                            from,
+                            to,
+                            stops
+                                .iter()
+                                .map(|(offset, colour)| {
+                                    tiny_skia::GradientStop::new(*offset, *colour)
+                                })
+                                .collect(),
+                            tiny_skia::SpreadMode::Pad,
+                            Transform::identity(),
+                        ) {
+                            Some(shader) => paint.shader = shader,
+                            None => continue,
                         }
                     }
-                    layer_pixmap.fill_path(
-                        &local,
-                        &paint,
-                        FillRule::Winding,
-                        Transform::identity(),
-                        None,
-                    );
+                    crate::style::BackgroundLayer::Radial { centre, stops } => {
+                        let middle = tiny_skia::Point::from_xy(
+                            node.x + node.width * centre.0,
+                            node.y + node.height * centre.1,
+                        );
+                        match tiny_skia::RadialGradient::new(
+                            middle,
+                            middle,
+                            radius,
+                            stops
+                                .iter()
+                                .map(|(offset, colour)| {
+                                    tiny_skia::GradientStop::new(*offset, *colour)
+                                })
+                                .collect(),
+                            tiny_skia::SpreadMode::Pad,
+                            Transform::identity(),
+                        ) {
+                            Some(shader) => paint.shader = shader,
+                            None => continue,
+                        }
+                    }
                 }
-                pixmap.draw_pixmap(
-                    node.x as i32,
-                    node.y as i32,
-                    layer_pixmap.as_ref(),
-                    &tiny_skia::PixmapPaint::default(),
-                    Transform::identity(),
-                    None,
-                );
+                pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
             }
         }
 

@@ -1,0 +1,2 @@
+blockquote => margin:1.2rem 0;padding:1rem 1.2rem 1rem 2.6rem;position:relative; border-left:4px solid var(--brass);background:rgba(176,125,38,.12);border-radius:0 
+blockquote footer => margin-top:.5rem;font-style:normal;font-size:.85rem
