@@ -98,7 +98,7 @@ pub fn resolve_px(value: &str, font_basis: f32) -> Option<f32> {
         if let Some(inner) = value.strip_prefix(name).and_then(|rest| rest.strip_suffix(')')) {
             let parts: Vec<Option<f32>> = inner
                 .split(',')
-                .map(|part| resolve_px(part, font_basis))
+                .map(|part| resolve_px(part, font_basis).or_else(|| sum_terms(part, font_basis)))
                 .collect();
             if parts.len() < arity || parts.iter().any(|part| part.is_none()) {
                 return parts.into_iter().flatten().next();
@@ -176,6 +176,24 @@ pub fn resolve_px(value: &str, font_basis: f32) -> Option<f32> {
 }
 
 /// Pixels for a declaration that only accepts lengths.
+
+/// `a + b` or `a - b` between two lengths, which CSS allows inside clamp() and
+/// friends without the calc() wrapper.
+fn sum_terms(value: &str, font_basis: f32) -> Option<f32> {
+    let value = value.trim();
+    for operator in ['+', '-'] {
+        for (index, character) in value.char_indices().skip(1) {
+            if character != operator {
+                continue;
+            }
+            let left = resolve_px(&value[..index], font_basis)?;
+            let right = resolve_px(&value[index + 1..], font_basis)?;
+            return Some(if operator == '+' { left + right } else { left - right });
+        }
+    }
+    None
+}
+
 fn px_or(value: &str, fallback: f32, font_basis: f32) -> f32 {
     resolve_px(value, font_basis).unwrap_or(fallback)
 }
