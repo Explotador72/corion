@@ -230,6 +230,8 @@ pub struct Style {
     pub clip: bool,
     /// A background gradient: (angle in degrees, stops).
     pub background_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
+    /// Angle of that gradient, in CSS degrees.
+    pub gradient_angle: Option<f32>,
     /// A radial gradient: (colour stops) painted as a disc.
     pub radial_gradient: Option<Vec<(f32, tiny_skia::Color)>>,
     /// clip-path: polygon(...) as fractions of the box.
@@ -304,6 +306,7 @@ impl Default for Style {
             aspect_ratio: None,
             clip: false,
             background_gradient: None,
+            gradient_angle: None,
             radial_gradient: None,
             clip_polygon: None,
             inline_box: false,
@@ -459,6 +462,7 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                         style.background = first.1;
                     }
                     style.background_gradient = Some(stops);
+                    style.gradient_angle = gradient_angle(value);
                     style.has_background = true;
                 } else if let Some(color) = color_of(value) {
                     style.background = color;
@@ -794,7 +798,14 @@ impl Style {
             self.font_size = parent.font_size;
         }
         if !self.has_line_height {
-            self.line_height = (self.font_size * 1.25).round();
+            // line-height inherits as a ratio, so a body of 1.65 keeps its spacing in
+            // every descendant instead of collapsing to the browser default.
+            let ratio = if parent.font_size > 0.5 {
+                parent.line_height / parent.font_size
+            } else {
+                1.25
+            };
+            self.line_height = (self.font_size * ratio.max(0.5)).round();
         }
         if !self.has_font_weight {
             self.font_weight = parent.font_weight;
@@ -992,6 +1003,24 @@ fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
         return None;
     }
     Some((period, stops.iter().map(|(_, colour)| *colour).collect(), horizontal))
+}
+
+
+/// The angle of a `linear-gradient(<angle>, ...)`: CSS degrees, 180 by default.
+fn gradient_angle(value: &str) -> Option<f32> {
+    let inner = value.trim();
+    let start = inner.find("linear-gradient(")? + "linear-gradient(".len();
+    let first = inner[start..].split(',').next()?.trim();
+    if let Some(number) = first.strip_suffix("deg") {
+        return number.trim().parse::<f32>().ok();
+    }
+    Some(match first {
+        "to top" => 0.0,
+        "to right" => 90.0,
+        "to bottom" => 180.0,
+        "to left" => 270.0,
+        _ => 180.0,
+    })
 }
 
 fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
