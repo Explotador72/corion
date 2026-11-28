@@ -1,0 +1,8 @@
+ransparent} .btn[disabled]{opacity:.5;cursor:not-allowed}  .compass-card{   display:grid;place-items:center;gap:.6rem;text-align:center;   background:radial-gradient(circle at 50% 40%,rgba(255,240,200
+,var(--sea-2);   color:#f2e6c8;border-color:var(--brass) } .compass-card figcaption{font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:#e0c48c} .compass{width:min(210px,60vw);aspect-r
+tter-spacing:.18em;text-transform:uppercase;color:#e0c48c} .compass{width:min(210px,60vw);aspect-ratio:1;border-radius:50%;   background:     conic-gradient(from 0deg,#c9a24d 0 2deg,#8a6a2c 2deg 90deg
+ infinite; } @keyframes spin{to{transform:rotate(360deg)}} .compass__needle{   position:absolute;width:8%;height:76%;   background:linear-gradient(180deg,var(--blood) 0 50%,#2b2b2b 50% 100%);   clip-p
+from{transform:rotate(-18deg)}to{transform:rotate(22deg)}} .compass__hub{position:absolute;width:14%;aspect-ratio:1;border-radius:50%;   background:radial-gradient(circle at 35% 30%,#fff6d8,var(--bras
+ rgba(0,0,0,.6)} @media (prefers-reduced-motion:reduce){   .compass,.compass__needle,.masthead::after{animation:none !important}   html{scroll-behavior:auto} }  /* ====================================
+,0,.6)} @media (prefers-reduced-motion:reduce){   .compass,.compass__needle,.masthead::after{animation:none !important}   html{scroll-behavior:auto} }  /* =============================================
+a</a>       </div>     </div>      <figure class="parchment compass-card reveal">       <div class="compass" aria-hidden="true">         <span class="compass__needle"></span>         <span class="comp

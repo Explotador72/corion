@@ -130,13 +130,17 @@ pub fn paint(
         }
         // Tiny boxes with a gradient are rare and the composite is not free.
         if !style.background_layers.is_empty() && node.width > 16.0 && node.height > 16.0 {
-            let path = rounded_rect(
-                node.x,
-                node.y,
-                node.width,
-                node.height,
-                radius_of(style, node.width, node.height),
-            );
+            // A clipped shape keeps its outline whatever the background is made of.
+            let path = match &style.clip_polygon {
+                Some(points) => polygon_path(node.x, node.y, node.width, node.height, points),
+                None => rounded_rect(
+                    node.x,
+                    node.y,
+                    node.width,
+                    node.height,
+                    radius_of(style, node.width, node.height),
+                ),
+            };
             let radius = node.width.max(node.height) / radius_scale();
             // CSS paints the first declared layer on top: walk the list backwards.
             for layer in style.background_layers.iter().rev() {
@@ -168,6 +172,61 @@ pub fn paint(
                             Some(shader) => paint.shader = shader,
                             None => continue,
                         }
+                    }
+                    crate::style::BackgroundLayer::Conic { from, stops } => {
+                        let centre_x = node.x + node.width / 2.0;
+                        let centre_y = node.y + node.height / 2.0;
+                        let radius = node.width.min(node.height) / 2.0;
+                        let pattern = stops
+                            .iter()
+                            .map(|(angle, _)| *angle)
+                            .fold(0.0_f32, f32::max)
+                            .max(1.0);
+                        let turns = (360.0 / pattern).ceil().max(1.0) as i32;
+                        for turn in 0..turns {
+                            for pair in stops.windows(2) {
+                                let (start_angle, start_colour) = pair[0];
+                                let (end_angle, _) = pair[1];
+                                if end_angle <= start_angle {
+                                    continue;
+                                }
+                                let mut wedge = tiny_skia::PathBuilder::new();
+                                let mut first = true;
+                                let steps =
+                                    (((end_angle - start_angle) / 2.0).ceil() as i32).max(1);
+                                for step in 0..=steps {
+                                    let fraction = step as f32 / steps as f32;
+                                    let angle = (from + start_angle
+                                        + (end_angle - start_angle) * fraction
+                                        + turn as f32 * pattern)
+                                        .to_radians()
+                                        - std::f32::consts::FRAC_PI_2;
+                                    let px = centre_x + radius * angle.cos();
+                                    let py = centre_y + radius * angle.sin();
+                                    if first {
+                                        wedge.move_to(centre_x, centre_y);
+                                        wedge.line_to(px, py);
+                                        first = false;
+                                    } else {
+                                        wedge.line_to(px, py);
+                                    }
+                                }
+                                wedge.close();
+                                if let Some(path) = wedge.finish() {
+                                    let mut paint = Paint::default();
+                                    paint.set_color(start_colour);
+                                    paint.anti_alias = true;
+                                    pixmap.fill_path(
+                                        &path,
+                                        &paint,
+                                        FillRule::Winding,
+                                        Transform::identity(),
+                                        None,
+                                    );
+                                }
+                            }
+                        }
+                        continue;
                     }
                     crate::style::BackgroundLayer::Radial { centre, stops } => {
                         let middle = tiny_skia::Point::from_xy(

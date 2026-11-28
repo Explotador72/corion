@@ -228,6 +228,11 @@ pub enum BackgroundLayer {
         centre: (f32, f32),
         stops: Vec<(f32, tiny_skia::Color)>,
     },
+    /// A conic gradient: (start angle in degrees, stops as angles in degrees).
+    Conic {
+        from: f32,
+        stops: Vec<(f32, tiny_skia::Color)>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -1300,7 +1305,14 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
     let mut out = Vec::new();
     for layer in layers {
         let layer = layer.trim();
-        if layer.contains("radial-gradient") {
+        if layer.contains("conic-gradient") {
+            if let Some((from, stops)) = conic_stops(layer) {
+                out.push(BackgroundLayer::Conic {
+                    from,
+                    stops,
+                });
+            }
+        } else if layer.contains("radial-gradient") {
             if let Some(stops) = gradient_stops(layer) {
                 out.push(BackgroundLayer::Radial {
                     centre: radial_centre(layer),
@@ -1321,6 +1333,50 @@ fn background_layers_of(value: &str) -> Vec<BackgroundLayer> {
 
 
 /// The `at 20% 30%` of a radial gradient, as fractions. Defaults to the middle.
+
+/// `conic-gradient(from 0deg, #a 0 2deg, #b 2deg 90deg)` as angles in degrees.
+fn conic_stops(value: &str) -> Option<(f32, Vec<(f32, tiny_skia::Color)>)> {
+    let inner = value.trim();
+    let start = inner.find("conic-gradient(")? + "conic-gradient(".len();
+    let body = &inner[start..inner.rfind(')')?];
+    let mut from = 0.0;
+    let mut stops: Vec<(f32, tiny_skia::Color)> = Vec::new();
+    for part in body.split(',') {
+        let part = part.trim();
+        if let Some(rest) = part.strip_prefix("from ") {
+            from = rest
+                .trim_end_matches("deg")
+                .trim()
+                .parse::<f32>()
+                .unwrap_or(0.0);
+            continue;
+        }
+        let pieces: Vec<&str> = part.split_whitespace().collect();
+        let Some(colour) = pieces.first().and_then(|value| color_of(value)) else {
+            continue;
+        };
+        let mut angles: Vec<f32> = pieces
+            .iter()
+            .skip(1)
+            .filter_map(|piece| {
+                piece
+                    .strip_suffix("deg")
+                    .and_then(|value| value.trim().parse::<f32>().ok())
+            })
+            .collect();
+        if angles.is_empty() {
+            angles.push(stops.last().map(|(angle, _)| *angle).unwrap_or(0.0));
+        }
+        for angle in angles {
+            stops.push((angle, colour));
+        }
+    }
+    if stops.len() < 2 {
+        return None;
+    }
+    Some((from, stops))
+}
+
 fn radial_centre(value: &str) -> (f32, f32) {
     let Some(rest) = value.split(" at ").nth(1) else {
         return (0.5, 0.5);
