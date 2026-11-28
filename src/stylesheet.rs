@@ -233,8 +233,10 @@ impl Stylesheet {
                 if selector.is_empty() {
                     continue;
                 }
-                // Attribute selectors are matched; child and sibling combinators are not.
-                if selector.contains('>') || selector.contains('+') || selector.contains('~') {
+                // Attribute selectors and the child combinator are matched; the sibling
+                // combinators are not, so those rules are set aside rather than applied
+                // to the wrong element.
+                if selector.contains('+') || selector.contains('~') {
                     sheet.unsupported.push(selector.to_string());
                     continue;
                 }
@@ -243,10 +245,7 @@ impl Stylesheet {
                     let pseudo = selector[marker + 2..].trim().to_string();
                     let after = pseudo.starts_with("after");
                     if pseudo.starts_with("first-letter") {
-                        let parts: Vec<String> = selector[..marker]
-                            .split_whitespace()
-                            .map(|part| part.to_string())
-                            .collect();
+                        let parts = selector_parts(&selector[..marker]);
                         let (rule_style, _unknown) = style::parse(declarations);
                         sheet.first_letters.push(FirstLetterRule {
                             parts,
@@ -256,10 +255,7 @@ impl Stylesheet {
                         continue;
                     }
                     if pseudo.starts_with("before") || after {
-                        let parts: Vec<String> = selector[..marker]
-                            .split_whitespace()
-                            .map(|part| part.to_string())
-                            .collect();
+                        let parts = selector_parts(&selector[..marker]);
                         let content = content_of(declarations)
                 .map(|text| crate::dom::decode_entities(&decode_css_escapes(&text)))
                 .unwrap_or_default();
@@ -289,7 +285,7 @@ impl Stylesheet {
                     continue;
                 }
 
-                let parts: Vec<String> = selector.split_whitespace().map(|p| p.to_string()).collect();
+                let parts = selector_parts(selector);
                 let (rule_style, unknown) = style::parse(declarations);
                 for name in unknown {
                     sheet.unsupported.push(format!("{selector}: {name}"));
@@ -409,21 +405,73 @@ fn matches_rule(rule: &Rule, ancestors: &[NodeFacts], facts: &NodeFacts) -> bool
     matches_rule_parts(&rule.parts, ancestors, facts)
 }
 
-fn matches_rule_parts(parts: &[String], ancestors: &[NodeFacts], facts: &NodeFacts) -> bool {
-    let Some(last) = parts.last() else {
-        return false;
+
+/// A selector's parts, with `>` kept as its own part so the matcher can see the
+/// difference between `a b` and `a>b`.
+fn selector_parts(selector: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let flush = |current: &mut String, parts: &mut Vec<String>| {
+        if !current.is_empty() {
+            parts.push(std::mem::take(current));
+        }
     };
-    if !facts.matches(last) {
+    for character in selector.chars() {
+        match character {
+            '>' => {
+                flush(&mut current, &mut parts);
+                parts.push(">".to_string());
+            }
+            other if other.is_whitespace() => {
+                flush(&mut current, &mut parts);
+            }
+            other => current.push(other),
+        }
+    }
+    flush(&mut current, &mut parts);
+    parts
+}
+
+fn matches_rule_parts(parts: &[String], ancestors: &[NodeFacts], facts: &NodeFacts) -> bool {
+    // The selector reads left to right, the walk goes up: `remaining` is how many parts
+    // are still to be found above the element.
+    let mut remaining = parts.len();
+    if remaining == 0 || parts[remaining - 1] == ">" {
         return false;
     }
-    let mut remaining = parts.len() - 1;
-    for ancestor in ancestors.iter().rev() {
-        if remaining == 0 {
-            break;
-        }
-        if ancestor.matches(&parts[remaining - 1]) {
+    if !facts.matches(&parts[remaining - 1]) {
+        return false;
+    }
+    remaining -= 1;
+    let mut index = ancestors.len();
+    while remaining > 0 {
+        let part = &parts[remaining - 1];
+        let adjacent = part == ">";
+        let name = if adjacent {
+            if remaining < 2 {
+                return false;
+            }
             remaining -= 1;
+            &parts[remaining - 1]
+        } else {
+            part
+        };
+        let mut found = false;
+        while index > 0 {
+            index -= 1;
+            if ancestors[index].matches(name) {
+                found = true;
+                break;
+            }
+            // `a>b` only looks at the parent; a space may climb.
+            if adjacent {
+                break;
+            }
         }
+        if !found {
+            return false;
+        }
+        remaining -= 1;
     }
     remaining == 0
 }
