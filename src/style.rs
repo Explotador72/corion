@@ -281,8 +281,8 @@ pub struct Style {
     pub sticky: bool,
     /// Spacing added after every glyph, in pixels.
     pub letter_spacing: f32,
-    /// `text-shadow`: (x, y, blur, colour).
-    pub text_shadow: Option<(f32, f32, f32, Color)>,
+    /// `text-shadow`, one entry per layer: (x, y, blur, colour).
+    pub text_shadow: Vec<(f32, f32, f32, Color)>,
     pub text_align: TextAlign,
     pub font_family: Option<String>,
     pub has_font_family: bool,
@@ -376,7 +376,7 @@ impl Default for Style {
             italic: false,
             sticky: false,
             letter_spacing: 0.0,
-            text_shadow: None,
+            text_shadow: Vec::new(),
             text_align: TextAlign::Left,
             font_family: None,
             has_font_family: false,
@@ -900,24 +900,18 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     }
                 }
                 let first = value[..end].trim();
-                if !first.eq_ignore_ascii_case("none") {
+                for layer in shadow_layers(value) {
                     let mut numbers = Vec::new();
                     let mut colour = None;
-                    for piece in first.split_whitespace() {
+                    for piece in layer.split_whitespace() {
                         if let Some(found) = color_of(piece) {
                             colour = Some(found);
-                        } else if let Some(number) = px(piece) {
+                        } else if let Ok(number) = piece.trim_end_matches("px").parse::<f32>() {
                             numbers.push(number);
-                        } else if piece != "0" {
-                            if let Ok(number) = piece.parse::<f32>() {
-                                numbers.push(number);
-                            }
-                        } else {
-                            numbers.push(0.0);
                         }
                     }
                     if numbers.len() >= 2 {
-                        style.text_shadow = Some((
+                        style.text_shadow.push((
                             numbers[0],
                             numbers[1],
                             *numbers.get(2).unwrap_or(&0.0),
@@ -1147,6 +1141,10 @@ impl Style {
         if self.letter_spacing.abs() < 0.001 {
             self.letter_spacing = parent.letter_spacing;
         }
+        // A shadow is inherited too: the run inside the heading has to carry it.
+        if self.text_shadow.is_empty() && !parent.text_shadow.is_empty() {
+            self.text_shadow = parent.text_shadow.clone();
+        }
     }
 
 
@@ -1191,7 +1189,7 @@ impl Style {
             family: self.font_family.clone(),
             italic: self.italic,
             letter_spacing: self.letter_spacing,
-            shadow: self.text_shadow,
+            shadows: self.text_shadow.clone(),
             uppercase: self.uppercase,
             background: None,
         }
@@ -1657,6 +1655,35 @@ fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
     }
     Some(stops)
 }
+
+/// A shadow list, split only on the commas that sit outside a colour.
+fn shadow_layers(value: &str) -> Vec<String> {
+    let mut layers = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for character in value.chars() {
+        match character {
+            '(' => {
+                depth += 1;
+                current.push(character);
+            }
+            ')' => {
+                depth -= 1;
+                current.push(character);
+            }
+            ',' if depth == 0 => layers.push(std::mem::take(&mut current)),
+            _ => current.push(character),
+        }
+    }
+    if !current.trim().is_empty() {
+        layers.push(current);
+    }
+    layers
+        .into_iter()
+        .filter(|layer| !layer.trim().eq_ignore_ascii_case("none"))
+        .collect()
+}
+
 fn align_of(value: &str, fallback: Align) -> Align {
     match value.trim() {
         "center" => Align::Center,
