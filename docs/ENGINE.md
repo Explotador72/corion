@@ -371,3 +371,23 @@ the line:
 and 47. The fix attempted (forcing such a container to be a row) did not take effect: either
 `pseudos_for` is not returning the pseudo at that point in the walk, or the pseudo is built
 after the container's display is decided. That is the next thread to pull.
+### A caption that is not painted, with a reproduction
+
+`tiny55.html` paints its `figcaption`; `tiny56.html` -- the same page with
+`<time datetime="…">27 de noviembre</time>` inside the caption -- does not. Everything up to the
+blit is identical:
+
+    corion: DRAW "Rosa de los vientos · 27 de noviembre" x=77.0 y=262.0 max=10000.0 font=12.80
+    corion: BUFFER … len=1                      (one shaped line)
+    tiny55's glyph row: ink at five sample points
+    tiny56's glyph row: nothing, and nothing anywhere in the band (x 20..420, y 265..279)
+
+Ruled out, each with a measurement: the box (correct, 72x365x21), the text (37 characters),
+the colour (`rgb(224,196,140)`, alpha 1), a clip (`None`), `letter-spacing`, `text-transform`,
+the grid and `place-items:center`, the card's background (`tiny60.html` paints nothing with no
+background at all), and a forced bright green (still nothing). The paint order is not covering
+it either, since `tiny60` has nothing to cover it with.
+
+What is left is inside `draw`'s blit: it is called, the buffer shapes, and no pixel lands. The
+next thread is `run.glyphs` for that call -- whether the shaped run comes back with glyphs at
+12.8px in this context.
