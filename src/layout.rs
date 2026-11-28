@@ -42,6 +42,8 @@ pub struct Layout {
 pub struct TextBox {
     pub text: String,
     pub style: TextStyle,
+    /// Styled runs inside the text, when the paragraph mixes colours or weights.
+    pub runs: Vec<(String, TextStyle)>,
     pub padding: [f32; 4],
     pub border: f32,
 }
@@ -545,6 +547,7 @@ fn build_node(
     // A run of inline formatting (text, <strong>, <code>, <a>) becomes one text leaf:
     // as separate flex items the paragraph overflows its card, and as one run it wraps
     // at the container width the way the browser wraps it.
+    let mut run_texts: Vec<(String, TextStyle)> = Vec::new();
     let mut merged_text: Option<String> = None;
     if is_text_container(&node.tag)
         && !visible.is_empty()
@@ -553,6 +556,7 @@ fn build_node(
         let mut merged = String::new();
         for child in &visible {
             append_text(child, &mut merged);
+            collect_runs(child, sheet, ancestors, &effective, &mut run_texts);
         }
         if !merged.trim().is_empty() {
             merged_text = Some(merged.trim().to_string());
@@ -697,6 +701,7 @@ fn build_node(
                         TextBox {
                             text: character,
                             style: cap_text_style,
+                            runs: Vec::new(),
                             padding: [0.0; 4],
                             border: 0.0,
                         },
@@ -742,6 +747,7 @@ fn build_node(
                 TextBox {
                     text: own_text.clone(),
                     style: effective.text_style(),
+                    runs: run_texts.clone(),
                     padding: [0.0; 4],
                     border: 0.0,
                 },
@@ -1194,6 +1200,47 @@ const TEXT_FLOW_TAGS: [&str; 30] = [
 
 /// Tags whose content is a run of text: inside them the runs are merged so the words
 /// wrap as a paragraph, which is what a browser paints.
+
+/// The styled runs of a paragraph: text nodes and inline elements with their own look.
+fn collect_runs(
+    node: &Node,
+    sheet: &Stylesheet,
+    ancestors: &[stylesheet::NodeFacts],
+    parent: &Style,
+    out: &mut Vec<(String, TextStyle)>,
+) {
+    if node.tag == "#text" {
+        let text = node.text.trim();
+        if !text.is_empty() {
+            out.push((text.to_string(), parent.text_style()));
+        }
+        return;
+    }
+    let mut facts = stylesheet::NodeFacts::from_node(node);
+    facts.index = 0;
+    facts.siblings = 1;
+    let mut style = sheet.style_for_with(ancestors, &facts, &parent.vars);
+    style.inherit_text_from(parent);
+    style.inherit_vars_from(parent);
+    let mut owns_text = !node.text.trim().is_empty();
+    for child in &node.children {
+        if child.tag == "#text" && !child.text.trim().is_empty() {
+            owns_text = true;
+        }
+    }
+    if owns_text && node.children.is_empty() {
+        let mut text_style = style.text_style();
+        if style.has_background && style.background.alpha() > 0.0 {
+            text_style.background = Some(style.background);
+        }
+        out.push((node.text.trim().to_string(), text_style));
+        return;
+    }
+    for child in &node.children {
+        collect_runs(child, sheet, ancestors, &style, out);
+    }
+}
+
 fn is_text_container(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
@@ -1253,6 +1300,7 @@ fn build_pseudo(
             TextBox {
                 text: content.to_string(),
                 style: style.text_style(),
+                runs: Vec::new(),
                 padding: style.padding,
                 border: style.border,
             },

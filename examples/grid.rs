@@ -49,6 +49,7 @@ fn main() {
         align: corion::style::TextAlign::Left,
         opacity: 1.0,
         family: None,
+        background: None,
         uppercase: false,
     };
 

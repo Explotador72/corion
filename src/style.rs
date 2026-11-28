@@ -916,6 +916,7 @@ impl Style {
             opacity: self.opacity,
             family: self.font_family.clone(),
             uppercase: self.uppercase,
+            background: None,
         }
     }
 }

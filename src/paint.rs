@@ -225,6 +225,17 @@ pub fn paint(
             // A collapsed box must not print its text one glyph per line: fall back to
             // the frame width so the run reads as a line.
             let max_width = if content_width < 8.0 { width as f32 } else { content_width };
+            if text_box.runs.len() > 1 {
+                let drawn = engine.draw_runs(
+                    &mut pixmap,
+                    &text_box.runs,
+                    node.x + style.border + style.padding[3],
+                    node.y + style.border + style.padding[0],
+                    max_width,
+                    node.clip,
+                );
+                let _ = drawn;
+            } else {
             engine.draw(
                 &mut pixmap,
                 &text_box.text,
@@ -234,6 +245,7 @@ pub fn paint(
                 max_width,
                 node.clip,
             );
+            }
         }
     }
 
