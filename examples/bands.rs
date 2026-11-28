@@ -1,4 +1,4 @@
-// Difference by band: which part of the page is furthest from the reference.
+// Difference by band and third: which block of the page is furthest from the reference.
 fn main() {
     let a = std::env::args().nth(1).expect("a");
     let b = std::env::args().nth(2).expect("b");
@@ -8,11 +8,12 @@ fn main() {
     let height = left.height().min(right.height());
     let band = 90u32;
     let step = 4u32;
+    let third = width / 3;
     let mut y = 0u32;
     while y + step <= height {
-        let mut total = 0.0f64;
-        let mut blocks = 0.0f64;
         let bottom = (y + band).min(height);
+        let mut cells = [0.0f64; 3];
+        let mut counts = [0.0f64; 3];
         let mut row = y;
         while row + step <= bottom {
             let mut x = 0u32;
@@ -29,18 +30,26 @@ fn main() {
                         }
                     }
                 }
-                let cells = (step * step) as f64;
+                let cells_n = (step * step) as f64;
                 let mut d = 0.0;
                 for c in 0..3 {
-                    d += (l[c] / cells - r[c] / cells).abs();
+                    d += (l[c] / cells_n - r[c] / cells_n).abs();
                 }
-                total += d / 3.0 / 255.0;
-                blocks += 1.0;
+                let index = ((x / third) as usize).min(2);
+                cells[index] += d / 3.0 / 255.0;
+                counts[index] += 1.0;
                 x += step;
             }
             row += step;
         }
-        println!("y {:4}..{:4}  {:5.2}%", y, bottom, total / blocks * 100.0);
+        println!(
+            "y {:4}..{:4}   left {:5.2}%  mid {:5.2}%  right {:5.2}%",
+            y,
+            bottom,
+            cells[0] / counts[0].max(1.0) * 100.0,
+            cells[1] / counts[1].max(1.0) * 100.0,
+            cells[2] / counts[2].max(1.0) * 100.0
+        );
         y += band;
     }
 }

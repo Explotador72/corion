@@ -155,6 +155,13 @@ impl Rule {
 
 /// A `::before` / `::after` rule: a box that exists only because CSS says so.
 #[derive(Debug, Clone)]
+pub struct FirstLetterRule {
+    pub parts: Vec<String>,
+    pub style: Style,
+    pub declarations: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct PseudoRule {
     pub parts: Vec<String>,
     pub style: Style,
@@ -165,6 +172,7 @@ pub struct PseudoRule {
 
 #[derive(Debug, Clone, Default)]
 pub struct Stylesheet {
+    pub first_letters: Vec<FirstLetterRule>,
     pub rules: Vec<Rule>,
     pub pseudos: Vec<PseudoRule>,
     /// Selectors and declarations that cannot be applied, kept so the caller can
@@ -234,6 +242,19 @@ impl Stylesheet {
                 if let Some(marker) = selector.find("::") {
                     let pseudo = selector[marker + 2..].trim().to_string();
                     let after = pseudo.starts_with("after");
+                    if pseudo.starts_with("first-letter") {
+                        let parts: Vec<String> = selector[..marker]
+                            .split_whitespace()
+                            .map(|part| part.to_string())
+                            .collect();
+                        let (rule_style, _unknown) = style::parse(declarations);
+                        sheet.first_letters.push(FirstLetterRule {
+                            parts,
+                            style: rule_style,
+                            declarations: declarations.to_string(),
+                        });
+                        continue;
+                    }
                     if pseudo.starts_with("before") || after {
                         let parts: Vec<String> = selector[..marker]
                             .split_whitespace()
@@ -305,6 +326,28 @@ impl Stylesheet {
             .collect();
         matched.sort_by_key(|rule| rule.order);
         matched
+    }
+
+
+    /// The style of the first letter for an element, if a rule asks for one.
+    pub fn first_letter_for(
+        &self,
+        ancestors: &[NodeFacts],
+        facts: &NodeFacts,
+        base: &Style,
+    ) -> Option<Style> {
+        let mut found: Option<&FirstLetterRule> = None;
+        for rule in &self.first_letters {
+            if matches_rule_parts(&rule.parts, ancestors, facts) {
+                found = Some(rule);
+            }
+        }
+        found.map(|rule| {
+            // Applied over the element so inherited variables and em sizes resolve.
+            let mut style = base.clone();
+            crate::style::apply(&mut style, &rule.declarations);
+            style
+        })
     }
 
     /// The style a node gets from the sheet, with the inherited custom properties

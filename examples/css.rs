@@ -11,7 +11,7 @@ fn main() {
     let sheet = Stylesheet::parse(&css);
     println!("rules kept: {}", sheet.rules.len());
     println!("unsupported: {}", sheet.unsupported.len());
-    for needle in [".wrap", ".brand", ".hero", ".layout", "aside"] {
+    for needle in ["body", "h2", "p", ".parchment", ".wrap"] {
         let found = sheet.rules.iter().filter(|rule| rule.parts.iter().any(|part| part.contains(needle))).count();
         println!("{needle:10} rules={found}");
     }

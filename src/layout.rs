@@ -660,6 +660,53 @@ fn build_node(
     // text's height and the run is measured exactly once.
     let has_element_children = !visible.is_empty();
     if !has_element_children && !own_text.is_empty() {
+        let mut first_letter_size = 0.0f32;
+        // A paragraph with a ::first-letter rule starts under a drop cap.
+        if let Some(cap_style) = sheet.first_letter_for(ancestors, &facts, &effective) {
+            if let Some(first) = own_text.chars().next() {
+                let mut cap_style = cap_style;
+                cap_style.line_height = (cap_style.font_size * 0.85).round();
+                let character = first.to_string();
+                let cap_text_style = cap_style.text_style();
+                // A capital is about 0.62 em wide; measuring here would mean threading
+                // the text engine through the whole builder.
+                let cap_width = cap_style.font_size * 0.62;
+                let cap_box = taffy::Style {
+                    position: taffy::Position::Absolute,
+                    inset: Rect {
+                        left: LengthPercentageAuto::length(0.0),
+                        top: LengthPercentageAuto::length(0.0),
+                        right: LengthPercentageAuto::auto(),
+                        bottom: LengthPercentageAuto::auto(),
+                    },
+                    size: Size {
+                        width: Dimension::length(cap_width + 4.0),
+                        height: Dimension::length(cap_text_style.line_height * 2.0),
+                    },
+                    ..Default::default()
+                };
+                if let Ok(cap) = tree.new_leaf(cap_box) {
+                    let mut cap_box_style = cap_style.clone();
+                    cap_box_style.padding = [0.0; 4];
+                    cap_box_style.margin = [0.0; 4];
+                    cap_box_style.border = 0.0;
+                    cap_box_style.background = tiny_skia::Color::TRANSPARENT;
+                    styles.insert(cap, cap_box_style);
+                    texts.insert(
+                        cap,
+                        TextBox {
+                            text: character,
+                            style: cap_text_style,
+                            padding: [0.0; 4],
+                            border: 0.0,
+                        },
+                    );
+                    children.push(cap);
+                    first_letter_size = cap_width + 4.0;
+                }
+            }
+        }
+
         let leaf_style = taffy::Style {
             display: taffy::Display::Block,
             size: Size {
@@ -670,6 +717,13 @@ fn build_node(
                     Dimension::auto()
                 },
                 height: Dimension::auto(),
+            },
+            // Room for the drop cap: the run starts beside it.
+            margin: Rect {
+                left: LengthPercentageAuto::length(first_letter_size),
+                right: LengthPercentageAuto::length(0.0),
+                top: LengthPercentageAuto::length(0.0),
+                bottom: LengthPercentageAuto::length(0.0),
             },
             ..Default::default()
         };
@@ -692,6 +746,13 @@ fn build_node(
                     border: 0.0,
                 },
             );
+            if first_letter_size > 0.0 {
+                let mut indented = styles.get(&leaf).cloned().unwrap_or_default();
+                indented.margin[3] = first_letter_size;
+                indented.has_margin = true;
+                indented.margin_auto[3] = false;
+                styles.insert(leaf, indented);
+            }
             children.push(leaf);
         }
     }
