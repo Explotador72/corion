@@ -696,6 +696,20 @@ fn build_node(
     // grid cell has to be a child of the grid.
     // An <svg> is a leaf: its shapes are painted by the SVG renderer, not laid out.
     let is_svg = node.tag.eq_ignore_ascii_case("svg");
+    if is_svg && effective.height == crate::style::Length::Auto {
+        // `width: 100%; height: auto` on an `<svg>` takes its height from the viewBox's
+        // proportions, which is what `aspect-ratio` does. Without it a chart came out
+        // 64px tall where the capture has 358.
+        if let Some(view_box) = node.attr("viewBox") {
+            let numbers: Vec<f32> = view_box
+                .split(|character: char| character.is_whitespace() || character == ',')
+                .filter_map(|part| part.trim().parse::<f32>().ok())
+                .collect();
+            if numbers.len() == 4 && numbers[2] > 0.0 && numbers[3] > 0.0 {
+                effective.aspect_ratio = Some(numbers[2] / numbers[3]);
+            }
+        }
+    }
     let visible: Vec<&Node> = if is_svg {
         Vec::new()
     } else if effective.display == Display::Table {
@@ -794,7 +808,11 @@ fn build_node(
         if matches!(effective.width, Length::Auto | Length::Px(0.0)) {
             effective.width = Length::Px(64.0);
         }
-        if matches!(effective.height, Length::Auto | Length::Px(0.0)) {
+        // The height follows the viewBox when the box declares `height: auto`; the 64 is
+        // only the fallback for an `<svg>` with nothing to derive it from.
+        if matches!(effective.height, Length::Auto | Length::Px(0.0))
+            && effective.aspect_ratio.is_none()
+        {
             effective.height = Length::Px(64.0);
         }
         svg_src = Some(node.clone());
