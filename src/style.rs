@@ -749,6 +749,40 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     unknown.push(format!("{name}:{value}"));
                 }
             }
+            "font" => {
+                // The shorthand: `inherit` clears the flags so the inherited font wins,
+                // which is what a form control needs -- the browser's own defaults would
+                // otherwise keep it in the system face.
+                let raw = value.trim().to_string();
+                if raw.contains("inherit") {
+                    style.has_font_family = false;
+                    style.has_font_size = false;
+                    style.has_line_height = false;
+                    style.has_font_weight = false;
+                    style.font_family = None;
+                }
+                for word in raw.split_whitespace() {
+                    match word {
+                        "bold" => {
+                            style.font_weight = 700;
+                            style.has_font_weight = true;
+                        }
+                        "italic" => style.italic = true,
+                        "normal" | "small-caps" | "inherit" => {}
+                        other => {
+                            if let Some(size) = resolve_px(other, style.font_size) {
+                                style.font_size = size;
+                                style.has_font_size = true;
+                            } else if other.contains(',')
+                                || other.chars().next().map(|c| c.is_alphabetic()).unwrap_or(false)
+                            {
+                                style.font_family = Some(other.to_string());
+                                style.has_font_family = true;
+                            }
+                        }
+                    }
+                }
+            }
             "font-size" => {
                 style.font_size = px_or(value, style.font_size, style.font_size);
                 style.has_font_size = true;
