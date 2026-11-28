@@ -1583,7 +1583,10 @@ fn collect_runs(
     let mut facts = stylesheet::NodeFacts::from_node(node);
     facts.index = 0;
     facts.siblings = 1;
-    let mut style = sheet.style_for_with(ancestors, &facts, &parent.vars);
+    // em and percentages resolve against the font size the element inherits, not the
+    // default: a chip's .38em padding came out at 0.38 x 11.96 instead of 0.38 x 15.64.
+    let mut style =
+        sheet.style_for_inheriting(ancestors, &facts, &parent.vars, parent.font_size);
     style.inherit_text_from(parent);
     style.inherit_vars_from(parent);
     style.settle();
