@@ -357,3 +357,17 @@ the shadow's order with each text offset (3.66/3.69/3.69, all worse than 3.63), 
 
 None of the four is a missing feature; each is one measurement away from being understood,
 which is the state this session tried to leave everything in.
+### One more, with a reproduction
+
+A `::before` carrying content (`summary::before { content: "▸"; display: inline-block }`) is
+built as a block child of its container, so the marker and the text stack instead of sharing
+the line:
+
+    div.a  h=63                     the capture's is 47
+      "▸"        y=10  w=12  h=16
+      "Qué APIs" y=26  w=400 h=28   below it, not beside it
+
+`tiny42.html` reproduces it in two rules -- the same div with and without the marker gives 63
+and 47. The fix attempted (forcing such a container to be a row) did not take effect: either
+`pseudos_for` is not returning the pseudo at that point in the walk, or the pseudo is built
+after the container's display is decided. That is the next thread to pull.
