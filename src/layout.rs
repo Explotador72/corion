@@ -624,6 +624,14 @@ fn build_node(
         return Ok(None);
     }
 
+    // An inline run's line box is at least its block's strut: a <code> inside a <pre> has
+    // its own line-height, and the block's taller one is what sets the line box height.
+    if matches!(
+        node.tag.to_ascii_lowercase().as_str(),
+        "code" | "kbd" | "samp"
+    ) {
+        effective.line_height = effective.line_height.max(parent_style.line_height);
+    }
     // A control with no content still occupies one line of text. Its padding and border
     // are already right and its content box measured zero, so an input came out at 19.6
     // where the capture has 47.6.
@@ -1000,11 +1008,18 @@ fn build_node(
                     own_text.chars().take(12).collect::<String>()
                 );
             }
+            // The box's line height is the tallest of its own and its runs': a <pre> whose
+            // text sits in a <code> was taking the code's 24 instead of the block's strut
+            // and losing 1.8px per line.
+            let mut leaf_style = effective.text_style();
+            for (_, run_style) in &run_texts {
+                leaf_style.line_height = leaf_style.line_height.max(run_style.line_height);
+            }
             texts.insert(
                 leaf,
                 TextBox {
                     text: own_text.clone(),
-                    style: effective.text_style(),
+                    style: leaf_style,
                     runs: run_texts.clone(),
                     float: None,
                     padding: [0.0; 4],
