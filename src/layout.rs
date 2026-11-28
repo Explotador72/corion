@@ -729,6 +729,24 @@ fn build_node(
             .filter(|child| !stylesheet::is_layout_invisible(&child.tag))
             .collect()
     };
+    // A cell's selectors see the sections and rows above it (`thead th`), and those are
+    // flattened away before the tree is walked: keep the chain here so the cascade can
+    // still match it. Without this every cell lost its padding.
+    let cell_chains: Vec<Vec<stylesheet::NodeFacts>> = if effective.display == Display::Table {
+        let mut map: std::collections::HashMap<*const Node, Vec<stylesheet::NodeFacts>> =
+            std::collections::HashMap::new();
+        let mut chain: Vec<&Node> = Vec::new();
+        collect_cell_chains(node, &mut chain, &mut map);
+        visible
+            .iter()
+            .map(|cell| {
+                map.remove(&(*cell as *const Node))
+                    .unwrap_or_default()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     // A run of inline formatting (text, <strong>, <code>, <a>) becomes one text leaf:
     // as separate flex items the paragraph overflows its card, and as one run it wraps
     // at the container width the way the browser wraps it.
@@ -759,7 +777,13 @@ fn build_node(
 
     let mut children = Vec::new();
     for (child_index, child) in visible.iter().enumerate() {
-        if let Some(id) = build_node(
+        // A table cell carries the sections and rows above it into the cascade, so
+        // `thead th` and `tbody td` still match after the flattening.
+        let base = ancestors.len();
+        if let Some(extra) = cell_chains.get(child_index) {
+            ancestors.extend(extra.iter().cloned());
+        }
+        let built = build_node(
             tree,
             styles,
             texts,
@@ -776,7 +800,9 @@ fn build_node(
             &effective,
             child_index,
             visible.len(),
-        )? {
+        );
+        ancestors.truncate(base);
+        if let Some(id) = built? {
             children.push(id);
         }
     }
@@ -1405,6 +1431,33 @@ const INLINE_TAGS: [&str; 13] = [
 ];
 
 /// Every `<tr>` under a table, whatever section it sits in.
+/// The section and row facts above every cell of a table.
+fn collect_cell_chains<'a>(
+    node: &'a Node,
+    chain: &mut Vec<&'a Node>,
+    map: &mut std::collections::HashMap<*const Node, Vec<stylesheet::NodeFacts>>,
+) {
+    for child in &node.children {
+        let tag = child.tag.to_ascii_lowercase();
+        if matches!(tag.as_str(), "colgroup" | "col") {
+            continue;
+        }
+        if matches!(tag.as_str(), "thead" | "tbody" | "tfoot" | "tr") {
+            chain.push(child);
+            collect_cell_chains(child, chain, map);
+            chain.pop();
+        } else if matches!(tag.as_str(), "td" | "th" | "caption") {
+            let facts: Vec<stylesheet::NodeFacts> = chain
+                .iter()
+                .map(|above| stylesheet::NodeFacts::from_node(above))
+                .collect();
+            map.insert(child as *const Node, facts);
+        } else {
+            collect_cell_chains(child, chain, map);
+        }
+    }
+}
+
 fn collect_rows<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
     for child in &node.children {
         if child.tag.eq_ignore_ascii_case("tr") {
