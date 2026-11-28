@@ -899,11 +899,12 @@ fn build_node(
                         },
                     );
                     children.push(cap);
-                    let extra: f32 = std::env::var("CORION_CAP").ok().and_then(|value| value.parse().ok()).unwrap_or(4.0);
                     // The cap floats with the margin the page declares: .15em of its own size.
                     first_letter_size = cap_width + 4.0 + cap_style.font_size * 0.15;
-                    first_letter_height = cap_style.line_height * 2.0;
-                    first_letter_height = cap_style.line_height * 2.0;
+                    // Its box is one line tall (line-height .9 of a 3.4em glyph) plus the
+                    // margin above it. Forcing two lines floated it over three, and the
+                    // paragraph's last line started indented.
+                    first_letter_height = cap_style.line_height + cap_style.margin[0];
                 }
             }
         }
