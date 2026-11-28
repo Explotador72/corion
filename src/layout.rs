@@ -673,8 +673,13 @@ fn build_node(
 
     // A table's grid needs to know how many columns its widest row has.
     if effective.display == Display::Table {
+        // The rows are not the table's children: `<thead>`, `<tbody>` and `<tr>` sit in
+        // between, so counting the direct ones gave two columns for a three-column table
+        // and put every cell on a row of its own.
         let mut widest = 0usize;
-        for row in &node.children {
+        let mut rows: Vec<&Node> = Vec::new();
+        collect_rows(node, &mut rows);
+        for row in rows {
             let cells = row
                 .children
                 .iter()
@@ -1353,6 +1358,17 @@ const INLINE_TAGS: [&str; 13] = [
     "span", "a", "b", "i", "em", "strong", "small", "code", "label", "input", "button",
     "img", "select",
 ];
+
+/// Every `<tr>` under a table, whatever section it sits in.
+fn collect_rows<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    for child in &node.children {
+        if child.tag.eq_ignore_ascii_case("tr") {
+            out.push(child);
+        } else {
+            collect_rows(child, out);
+        }
+    }
+}
 
 /// Cells of a table, looking through <tr>, <thead>, <tbody> and <tfoot>.
 fn collect_cells<'a>(row: &'a Node, out: &mut Vec<&'a Node>) {
