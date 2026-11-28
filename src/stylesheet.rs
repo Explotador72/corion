@@ -559,7 +559,9 @@ fn collect_styles(node: &Node, css: &mut String) {
 
 /// Tags that carry no layout, so they are skipped when building boxes.
 pub fn is_layout_invisible(tag: &str) -> bool {
-    let hidden: HashSet<&str> = ["style", "script", "head", "title", "meta", "link"]
+    // A `<template>` is inert: a script clones its content, it is never laid out where
+    // it sits. Rendering it put a phantom crew list inside the page.
+    let hidden: HashSet<&str> = ["style", "script", "head", "title", "meta", "link", "template"]
         .into_iter()
         .collect();
     hidden.contains(tag.to_ascii_lowercase().as_str())
