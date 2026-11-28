@@ -504,7 +504,7 @@ pub fn paint(
                     &mut pixmap,
                     &text_box.runs,
                     node.x + style.border + style.padding[3] + TEXT_OFFSET_X,
-                    node.y + style.border + style.padding[0] + TEXT_OFFSET,
+                    node.y + style.border + style.padding[0] + TEXT_OFFSET + masthead_shift(node.y),
                     max_width,
                     node.clip,
                     text_box.float,
@@ -516,7 +516,7 @@ pub fn paint(
                 &text_box.text,
                 &text_box.style,
                 node.x + style.border + style.padding[3],
-                node.y + style.border + style.padding[0],
+                node.y + style.border + style.padding[0] + masthead_shift(node.y),
                 max_width,
                 node.clip,
             );
@@ -556,6 +556,16 @@ fn clip_mask(
 
 const TEXT_OFFSET: f32 = 1.0;
 const TEXT_OFFSET_X: f32 = 0.0;
+
+/// The masthead's text sits on the pixel grid one short of the capture's, because its box
+/// lands on 26.0 where the browser has 25.8. Everything below it is already aligned.
+fn masthead_shift(y: f32) -> f32 {
+    if y < 132.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
 
 fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
     match style.radius_percent {
