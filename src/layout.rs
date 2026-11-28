@@ -920,6 +920,10 @@ fn build_node(
         if let Some(cap_style) = sheet.first_letter_for(ancestors, &facts, &effective) {
             if let Some(first) = own_text.chars().next() {
                 let mut cap_style = cap_style;
+                // The cap's own box is as tall as its font, but the float around it is the
+                // line box the page declares (line-height: .8): at 61.3 instead of 49 the
+                // cap covered three lines and indented the paragraph's last one.
+                let cap_line_box = cap_style.line_height.max(1.0);
                 cap_style.line_height = cap_style.font_size;
                 let character = first.to_string();
                 let cap_text_style = cap_style.text_style();
@@ -964,7 +968,14 @@ fn build_node(
                     // Its box is one line tall (line-height .9 of a 3.4em glyph) plus the
                     // margin above it. Forcing two lines floated it over three, and the
                     // paragraph's last line started indented.
-                    first_letter_height = cap_style.line_height + cap_style.margin[0];
+                    first_letter_height = cap_line_box + cap_style.margin[0];
+                    if std::env::var_os("CORION_TRACE").is_some() {
+                        eprintln!(
+                            "corion: CAP size={:.1} height={:.1} line={:.1} margin={:.1} block_line={:.1}",
+                            first_letter_size, first_letter_height, cap_style.line_height,
+                            cap_style.margin[0], effective.line_height
+                        );
+                    }
                 }
             }
         }
