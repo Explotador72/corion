@@ -233,10 +233,22 @@ pub fn paint(
                             node.x + node.width * centre.0,
                             node.y + node.height * centre.1,
                         );
+                        // CSS sizes a circle by its farthest corner from the centre.
+                        let cx = node.width * centre.0;
+                        let cy = node.height * centre.1;
+                        let farthest = [
+                            (0.0, 0.0),
+                            (node.width, 0.0),
+                            (0.0, node.height),
+                            (node.width, node.height),
+                        ]
+                        .iter()
+                        .map(|(x, y)| ((x - cx).powi(2) + (y - cy).powi(2)).sqrt())
+                        .fold(1.0_f32, f32::max);
                         match tiny_skia::RadialGradient::new(
                             middle,
                             middle,
-                            radius,
+                            farthest * radius_scale().min(1.0),
                             stops
                                 .iter()
                                 .map(|(offset, colour)| {

@@ -523,6 +523,14 @@ fn build_node(
             parent_style.vars.len()
         );
     }
+    if std::env::var_os("CORION_TRACE").is_some() && matches!(node.tag.as_str(), "html" | "body" | "#root") {
+        eprintln!(
+            "corion: {} parent_vars={} own_vars={}",
+            node.tag,
+            parent_style.vars.len(),
+            effective.vars.len()
+        );
+    }
     let (inline, _unknown) = style::parse(&node.style());
     effective.overlay(&inline);
     effective.inherit_vars_from(parent_style);
