@@ -565,6 +565,19 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     style.background = tiny_skia::Color::TRANSPARENT;
                     continue;
                 }
+                // A multi-layer background is a stack of vignettes: painting one layer as a
+                // full disc covers the page.
+                let layers = value.matches("gradient(").count();
+                if value.contains("radial-gradient") && layers == 1 {
+                    if let Some(stops) = gradient_stops(value) {
+                        if let Some(first) = stops.first() {
+                            style.background = first.1;
+                        }
+                        style.radial_gradient = Some(stops);
+                        style.has_background = true;
+                        continue;
+                    }
+                }
                 if let Some(stops) = gradient_stops(value) {
                     if let Some(first) = stops.first() {
                         style.background = first.1;
@@ -1157,7 +1170,12 @@ fn inset_shadow_of(value: &str) -> Option<(f32, tiny_skia::Color)> {
 
 fn gradient_angle(value: &str) -> Option<f32> {
     let inner = value.trim();
-    let start = inner.find("linear-gradient(")? + "linear-gradient(".len();
+    let marker = if inner.contains("radial-gradient(") {
+        "radial-gradient("
+    } else {
+        "linear-gradient("
+    };
+    let start = inner.find(marker)? + marker.len();
     let first = inner[start..].split(',').next()?.trim();
     if let Some(number) = first.strip_suffix("deg") {
         return number.trim().parse::<f32>().ok();
@@ -1173,7 +1191,12 @@ fn gradient_angle(value: &str) -> Option<f32> {
 
 fn gradient_stops(value: &str) -> Option<Vec<(f32, tiny_skia::Color)>> {
     let inner = value.trim();
-    let start = inner.find("linear-gradient(")? + "linear-gradient(".len();
+    let marker = if inner.contains("radial-gradient(") {
+        "radial-gradient("
+    } else {
+        "linear-gradient("
+    };
+    let start = inner.find(marker)? + marker.len();
     let body = &inner[start..];
     let end = body.rfind(')')?;
     let body = &body[..end];
