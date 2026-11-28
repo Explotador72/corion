@@ -646,7 +646,6 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     style.stripes = Some(stripes);
                     style.has_background = true;
                     style.background = tiny_skia::Color::TRANSPARENT;
-                    continue;
                 }
                 // A multi-layer background is a stack of vignettes: painting one layer as a
                 // full disc covers the page.
@@ -661,6 +660,17 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 }
                 if !parsed_layers.is_empty() {
                     style.background_layers = parsed_layers;
+                    // The stack carries every gradient of the declaration: painting the
+                    // flat paths as well would draw the same gradient twice.
+                    if let Some(colour) = value
+                        .rsplit(',')
+                        .next()
+                        .and_then(|last| color_of(last.trim()))
+                    {
+                        style.background = colour;
+                    }
+                    style.has_background = true;
+                    continue;
                 }
                 if value.contains("radial-gradient") && layers == 1 {
                     if let Some(stops) = gradient_stops(value) {
