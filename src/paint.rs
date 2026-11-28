@@ -511,10 +511,18 @@ pub fn paint(
                 );
                 let _ = drawn;
             } else {
+            // One run still carries its own style: an inline <code> declares a different
+            // font, size and box from the paragraph around it. Using the box's style drew
+            // the chip in Georgia at 17 instead of Cascadia at 15.64, and without its box.
+            let single_style = text_box
+                .runs
+                .first()
+                .map(|(_, run_style)| run_style)
+                .unwrap_or(&text_box.style);
             engine.draw(
                 &mut pixmap,
                 &text_box.text,
-                &text_box.style,
+                single_style,
                 node.x + style.border + style.padding[3],
                 node.y + style.border + style.padding[0] + masthead_shift(node.y),
                 max_width,

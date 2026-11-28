@@ -1608,6 +1608,12 @@ fn collect_runs(
         }
     }
     if owns_text && node.children.is_empty() {
+        if std::env::var_os("CORION_TRACE").is_some() {
+            eprintln!(
+                "corion: RUN <{}> font={:.2} family={:?} has_bg={} pad={:?}",
+                node.tag, style.font_size, style.font_family, style.has_background, style.padding
+            );
+        }
         let mut text_style = style.text_style();
         if style.has_background && style.background.alpha() > 0.0 {
             text_style.background = Some(style.background);
