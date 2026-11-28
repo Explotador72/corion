@@ -747,6 +747,18 @@ fn build_node(
     } else {
         Vec::new()
     };
+    // A closed <details> shows only its summary; the rest is there for when it opens.
+    // Rendering it put the whole definition list on the page, 185px of it.
+    let visible: Vec<&Node> = if node.tag.eq_ignore_ascii_case("details")
+        && node.attr("open").is_none()
+    {
+        visible
+            .into_iter()
+            .filter(|child| child.tag.eq_ignore_ascii_case("summary"))
+            .collect()
+    } else {
+        visible
+    };
     // A run of inline formatting (text, <strong>, <code>, <a>) becomes one text leaf:
     // as separate flex items the paragraph overflows its card, and as one run it wraps
     // at the container width the way the browser wraps it.
