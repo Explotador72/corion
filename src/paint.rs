@@ -251,7 +251,8 @@ pub fn paint(
                         }
                     }
                 }
-                pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                let mask = clip_mask(&pixmap, node.clip);
+                pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), mask.as_ref());
             }
         }
 
@@ -470,6 +471,26 @@ pub fn paint(
 
 /// A rect path, with quarter-circle corners when the radius is meaningful.
 /// The corner radius in pixels, resolving a percentage against the box.
+
+/// A mask for a box's inherited clip rect, if it has one.
+fn clip_mask(
+    pixmap: &Pixmap,
+    clip: Option<(f32, f32, f32, f32)>,
+) -> Option<tiny_skia::Mask> {
+    let (x, y, width, height) = clip?;
+    let x = x.max(0.0).round() as u32;
+    let y = y.max(0.0).round() as u32;
+    if width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let mut mask = tiny_skia::Mask::new(pixmap.width().min(x + width as u32), pixmap.height().min(y + height as u32))?;
+    if let Some(rect) = tiny_skia::Rect::from_xywh(x as f32, y as f32, width, height) {
+        let path = tiny_skia::PathBuilder::from_rect(rect);
+        mask.fill_path(&path, FillRule::Winding, true, tiny_skia::Transform::identity());
+    }
+    Some(mask)
+}
+
 fn radius_of(style: &crate::style::Style, width: f32, height: f32) -> f32 {
     match style.radius_percent {
         Some(percent) => width.min(height) * percent / 100.0,
