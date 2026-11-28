@@ -520,19 +520,7 @@ fn build_node(
     effective.inherit_vars_from(parent_style);
     effective.inherit_text_from(parent_style);
 
-    if let Some(ratio) = effective.line_height_ratio {
-        effective.line_height = (effective.font_size * ratio).round().max(1.0);
-    }
-
-    // The `em` part of a margin or a padding belongs to the final font size.
-    for side in 0..4 {
-        if effective.margin_em[side] != 0.0 {
-            effective.margin[side] = effective.margin_em[side] * effective.font_size;
-        }
-        if effective.padding_em[side] != 0.0 {
-            effective.padding[side] = effective.padding_em[side] * effective.font_size;
-        }
-    }
+    effective.settle();
 
     if let Some(ratio) = effective.line_height_ratio {
         effective.line_height = (effective.font_size * ratio).round().max(1.0);
@@ -1401,6 +1389,7 @@ fn collect_runs(
     let mut style = sheet.style_for_with(ancestors, &facts, &parent.vars);
     style.inherit_text_from(parent);
     style.inherit_vars_from(parent);
+    style.settle();
     let mut owns_text = !node.text.trim().is_empty();
     for child in &node.children {
         if child.tag == "#text" && !child.text.trim().is_empty() {

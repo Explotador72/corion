@@ -253,6 +253,8 @@ pub struct Style {
     /// The `em` part of each side, resolved once the font size is final.
     pub margin_em: [f32; 4],
     pub padding_em: [f32; 4],
+    /// letter-spacing when it is written in em: resolved with the final font size.
+    pub letter_spacing_em: Option<f32>,
     /// Sides whose margin is `auto`, which is how a block centres itself.
     pub margin_auto: [bool; 4],
     pub border: f32,
@@ -348,6 +350,7 @@ impl Default for Style {
             margin: [0.0; 4],
             margin_em: [0.0; 4],
             padding_em: [0.0; 4],
+            letter_spacing_em: None,
             margin_auto: [false; 4],
             border: 0.0,
             border_color: Color::TRANSPARENT,
@@ -831,6 +834,11 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                 style.clip = value.contains("hidden") || value.contains("auto") || value.contains("scroll");
             }
             "letter-spacing" => {
+                let value = value.trim();
+                if let Some(number) = value.strip_suffix("em").filter(|_| !value.ends_with("rem")) {
+                    // Against the element's own font size, which may not be known yet.
+                    style.letter_spacing_em = number.trim().parse::<f32>().ok();
+                }
                 style.letter_spacing = resolve_px(value, style.font_size).unwrap_or(0.0);
             }
             "font-style" => {
@@ -1042,6 +1050,36 @@ impl Style {
         }
         if !self.has_font_family {
             self.font_family = parent.font_family.clone();
+        }
+        // These are inherited properties too: a meta line sets text-transform on the
+        // paragraph and its <time>, <data> and <small> children have to follow.
+        if parent.uppercase {
+            self.uppercase = true;
+        }
+        if parent.italic {
+            self.italic = true;
+        }
+        if self.letter_spacing.abs() < 0.001 {
+            self.letter_spacing = parent.letter_spacing;
+        }
+    }
+
+
+    /// Everything that can only be resolved once the font size is final.
+    pub fn settle(&mut self) {
+        if let Some(ratio) = self.line_height_ratio {
+            self.line_height = (self.font_size * ratio).round().max(1.0);
+        }
+        if let Some(em) = self.letter_spacing_em {
+            self.letter_spacing = em * self.font_size;
+        }
+        for side in 0..4 {
+            if self.margin_em[side] != 0.0 {
+                self.margin[side] = self.margin_em[side] * self.font_size;
+            }
+            if self.padding_em[side] != 0.0 {
+                self.padding[side] = self.padding_em[side] * self.font_size;
+            }
         }
     }
 
