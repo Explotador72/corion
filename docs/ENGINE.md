@@ -271,3 +271,46 @@ and `examples/heat` are the regression gate: element boxes within a pixel of the
    blur caching (the render is 8.8s because of it), SVG `userSpaceOnUse`/`use`/`text`,
    `background-size`, `filter`, animations, glyph rasterisation (a 1.5% floor), and the gate
    itself.
+## The last stretch: what the gate found, and what it taught
+
+After the plan above was written, three investigations ran in parallel (one per subsystem,
+read-only, each reporting numbers and the exact line) and their findings were applied one at
+a time, measured, and kept only when the metric agreed.
+
+### Kept
+
+| Fix | Measurement |
+|---|---|
+| `clip_mask` built the mask at the clip rect's size; tiny-skia drops any mask that is not the pixmap's size, silently. Every clipped gradient in the engine drew nothing. | page 3.91% -> **3.62%**, glint `rgb(41,34,26)` against the capture's `rgb(54,44,30)` |
+| HTML collapses blanks; the measured text kept the newline and the indentation after it, so a paragraph written over two source lines measured three lines and painted two. | box 84 -> **56** (capture 56.09) |
+| An `<svg>` with `height: auto` and a `viewBox` takes its height from the proportions (`aspect-ratio`); it was getting a flat 64px. | `svg.chart` 64 -> **358** (capture 358.13), body **5061** against 5065 |
+| `<caption>` and `<colgroup>` were being placed as grid cells, pushing the header row a slot each. | caption 105x179 -> **618x39**, table 504 -> **189** |
+| Table cells now carry their `<thead>`/`<tbody>`/`<tr>` facts into the cascade, so `thead th { padding }` matches. | `th` padding 0 -> **9.6**, height 25 -> **43** (capture 43), loot block 304 -> **418** (capture 417) |
+| A grid with no declared columns got an `auto` track, which takes the item's max-content: a 358px field became 1440. | `label` 1440 -> **358** |
+| `box-sizing` is not inherited; it was, so `*{box-sizing:border-box}` never applied. | control page: 100 with the declaration, 120 without |
+| The child combinator `>` was parsed and then thrown away by the parser. | `.f>label` now styles the direct child only |
+| `<template>` is inert. | a phantom list item removed from the tripulacion card |
+
+### Tried, measured worse, reverted
+
+- **Inline boundary spaces.** Runs carry whether the source had a blank beside them, and the
+  breaker stops inventing one (`</samp>.` came out as "O ."). Implemented in full -- both
+  halves, measure and paint sharing one breaker -- and the page went 3.65% -> 3.68%. The
+  capture does put those spaces in most boundaries; removing them everywhere moves whole
+  lines. **The engine's current behaviour is closer.**
+- **Unifying measure and paint.** The box is measured by cosmic-text's wrap and painted by the
+  engine's breaker. Making both use the breaker is the principled fix and it measured neutral
+  for paragraphs and no better overall; the `<pre>` it was meant to fix never enters that
+  path: its text box has no runs.
+- **A drop cap one line tall.** Correct (`line-height: .9` of a 3.4em glyph plus its margin,
+  55.2px, not 98.1), and the paragraph's third line still starts indented, so the float is not
+  reaching the breaker's first-lines test. Committed with the finding written down.
+
+### Still open, with the number and the cause
+
+| Item | Measured |
+|---|---|
+| The crew list is cloned from a `<template>` by the page's script; the engine does not implement `template.content`. | the tripulacion block is 194px short |
+| A control with no text does not occupy its own line: `input` is 20px where the capture has 47.6, while its width, font, line-height and padding are all already right. | the form block is 111px short |
+| `<pre>` boxes are measured by their own style rather than the block's strut. | 178 against 188.78 |
+| The `::after` shadow paints over the masthead's own interior (0.04% better for the page, 12.8% better for the worst cells, so it stays out until the shadow's shape is the browser's). | |
