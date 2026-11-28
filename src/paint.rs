@@ -207,6 +207,37 @@ pub fn paint(
             }
         }
 
+        if let Some((offset_y, blur, colour)) = style.drop_shadow {
+            if node.width > 1.0 && node.height > 1.0 {
+                // Ten growing rects approximate a blurred shadow.
+                let steps = 10;
+                for step in 0..steps {
+                    let spread = blur * (step as f32 + 1.0) / steps as f32;
+                    let alpha = colour.alpha() * (1.0 - step as f32 / steps as f32) * 0.35;
+                    if alpha <= 0.004 {
+                        continue;
+                    }
+                    let mut paint = Paint::default();
+                    let base = colour.to_color_u8();
+                    paint.set_color(tiny_skia::Color::from_rgba8(
+                        base.red(),
+                        base.green(),
+                        base.blue(),
+                        (alpha * 255.0) as u8,
+                    ));
+                    paint.anti_alias = true;
+                    let path = rounded_rect(
+                        node.x - spread,
+                        node.y + offset_y - spread,
+                        node.width + spread * 2.0,
+                        node.height + spread * 2.0,
+                        radius_of(style, node.width, node.height) + spread,
+                    );
+                    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+                }
+            }
+        }
+
         if let Some((blur, colour)) = style.inset_shadow {
             if node.width > 2.0 && node.height > 2.0 {
                 let blur = blur.min(node.width.min(node.height) / 2.0).max(1.0);

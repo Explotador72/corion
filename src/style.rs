@@ -278,6 +278,8 @@ pub struct Style {
     pub clip_polygon: Option<Vec<(f32, f32)>>,
     /// box-shadow: inset — (blur, colour), painted inside the border.
     pub inset_shadow: Option<(f32, tiny_skia::Color)>,
+    /// A drop shadow: (offset y, blur, colour).
+    pub drop_shadow: Option<(f32, f32, tiny_skia::Color)>,
     /// inline-block / inline-flex: the box is as wide as its content.
     pub inline_box: bool,
     pub shrink_to_fit: bool,
@@ -355,6 +357,7 @@ impl Default for Style {
             background_layers: Vec::new(),
             clip_polygon: None,
             inset_shadow: None,
+            drop_shadow: None,
             inline_box: false,
             shrink_to_fit: false,
             stripes: None,
@@ -771,6 +774,8 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     if let Some(shadow) = inset_shadow_of(value) {
                         style.inset_shadow = Some(shadow);
                     }
+                } else if let Some(shadow) = drop_shadow_of(value) {
+                    style.drop_shadow = Some(shadow);
                 }
             }
             "clip-path" => {
@@ -1180,6 +1185,51 @@ fn stripe_pattern(value: &str) -> Option<(f32, Vec<tiny_skia::Color>, bool)> {
 /// The angle of a `linear-gradient(<angle>, ...)`: CSS degrees, 180 by default.
 
 /// `inset 0 0 40px rgba(...)` as (blur, colour).
+
+/// `0 10px 30px rgba(0,0,0,.6)` as (offset y, blur, colour).
+fn drop_shadow_of(value: &str) -> Option<(f32, f32, tiny_skia::Color)> {
+    let mut lengths: Vec<f32> = Vec::new();
+    let mut colour = None;
+    let mut depth = 0i32;
+    let mut current = String::new();
+    let mut parts: Vec<String> = Vec::new();
+    for character in value.chars() {
+        match character {
+            '(' => {
+                depth += 1;
+                current.push(character);
+            }
+            ')' => {
+                depth -= 1;
+                current.push(character);
+            }
+            ' ' if depth == 0 => {
+                if !current.is_empty() {
+                    parts.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(character),
+        }
+    }
+    if !current.is_empty() {
+        parts.push(current);
+    }
+    for part in &parts {
+        if let Some(colour_value) = color_of(part) {
+            colour = Some(colour_value);
+        } else if let Some(pixels) = px(part) {
+            lengths.push(pixels);
+        }
+    }
+    let colour = colour?;
+    let blur = lengths.get(2).copied().or_else(|| lengths.get(1).copied())?;
+    let offset_y = lengths.get(1).copied().unwrap_or(0.0);
+    if blur <= 0.5 {
+        return None;
+    }
+    Some((offset_y, blur, colour))
+}
+
 fn inset_shadow_of(value: &str) -> Option<(f32, tiny_skia::Color)> {
     let mut blur = None;
     let mut colour = None;
