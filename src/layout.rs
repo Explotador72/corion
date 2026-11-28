@@ -973,7 +973,7 @@ fn to_taffy(style: &Style) -> taffy::Style {
 
     let mut columns: Vec<GridTemplateComponent<String>> = style.grid_columns.iter().map(track).collect();
     let display = match style.display {
-        Display::Flex => taffy::Display::Flex,
+        Display::Flex | Display::InlineFlex => taffy::Display::Flex,
         Display::Grid => taffy::Display::Grid,
         Display::Block | Display::Inline | Display::TableCell => taffy::Display::Block,
         Display::None => taffy::Display::None,
@@ -1273,7 +1273,7 @@ fn is_text_container(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
         "p" | "li" | "blockquote" | "figcaption" | "dd" | "dt" | "td" | "th" | "summary"
-            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "button" | "a" | "cite"
+            | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "cite"
             | "caption" | "legend" | "option" | "small" | "strong" | "em"
     )
 }

@@ -12,6 +12,8 @@ pub enum Display {
     Block,
     Flex,
     Grid,
+    /// inline-flex / inline-grid: a flex container that shrinks to its content.
+    InlineFlex,
     None,
     Table,
     TableRow,
@@ -424,9 +426,13 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
                     "table-row" | "table-header-group" | "table-body-group" => Display::TableRow,
                     "table-cell" => Display::TableCell,
                     "inline" => Display::Inline,
-                    "inline-block" | "inline-flex" | "inline-grid" => {
+                    "inline-block" => {
                         style.inline_box = true;
                         Display::Inline
+                    }
+                    "inline-flex" | "inline-grid" => {
+                        style.inline_box = true;
+                        Display::InlineFlex
                     }
                     _ => Display::Block,
                 }
