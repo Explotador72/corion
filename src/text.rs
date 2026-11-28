@@ -51,6 +51,16 @@ impl TextEngine {
     }
 
     /// Lay a run out inside `max_width` and return the size it needs.
+    /// The width a run actually advances, without rounding.
+    pub fn advance(&mut self, text: &str, style: &TextStyle) -> f32 {
+        let mut buffer = self.buffer(text, style, 10_000.0);
+        buffer.shape_until_scroll(&mut self.font_system, false);
+        buffer
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0.0_f32, f32::max)
+    }
+
     pub fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> (f32, f32) {
         if text.is_empty() {
             return (0.0, style.line_height);
@@ -89,8 +99,8 @@ impl TextEngine {
             line_height = line_height.max(style.line_height.max(1.0));
             let mut placed: Vec<(String, f32, f32, f32)> = Vec::new();
             for word in run_text.split_whitespace() {
-                let (width, _) = self.measure(word, style, 10_000.0);
-                let space = self.measure(" ", style, 10_000.0).0;
+                let width = self.advance(word, style);
+                let space = self.advance(" ", style);
                 let needed = if cursor_x > x { space + width } else { width };
                 if cursor_x > x && cursor_x + needed > x + max_width {
                     cursor_x = x;
@@ -140,7 +150,7 @@ impl TextEngine {
                 self.draw(pixmap, word, style, *word_x, *word_y, 10_000.0, clip);
             }
             if cursor_x > x {
-                cursor_x += self.measure(" ", style, 10_000.0).0;
+                cursor_x += self.advance(" ", style);
             }
         }
         written.max(cursor_y + line_height) - y
