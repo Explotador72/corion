@@ -1,0 +1,890 @@
+<body><html data-theme="dark" lang="es"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1" name="viewport"><meta content="Página de prueba para un motor de navegación: época pirata, sin recursos externos." name="description"><meta content="light dark" name="color-scheme"><meta content="#2b1d10" name="theme-color"><title>La Taberna del Kraken · prueba de motor</title><style>/* ============================================================
+   1. Tokens, reset y tipografía
+   ============================================================ */
+:root{
+  --paper:#e9d9b4;
+  --paper-2:#f3e7ca;
+  --ink:#2a1a0d;
+  --ink-soft:#5a4326;
+  --sea:#16262e;
+  --sea-2:#1d3540;
+  --brass:#b07d26;
+  --brass-2:#e0b45c;
+  --blood:#8a2c1c;
+  --teal:#2f6f6b;
+  --line:#8a6f42;
+  --shadow:0 10px 30px rgba(24,14,4,.35);
+  --radius:14px;
+  --maxw:1180px;
+  --font-title:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --font-body:Georgia,"Book Antiqua",Palatino,"Times New Roman",serif;
+  --font-mono:"Cascadia Mono",Consolas,"Courier New",monospace;
+  --rope:repeating-linear-gradient(115deg,rgba(60,38,16,.18) 0 6px,rgba(60,38,16,.04) 6px 12px);
+  --grain:radial-gradient(circle at 20% 30%,rgba(255,255,255,.45),transparent 55%),
+          radial-gradient(circle at 80% 70%,rgba(120,80,30,.16),transparent 60%);
+}
+html[data-theme="dark"]{
+  --paper:#1a1a1e;
+  --paper-2:#22232a;
+  --ink:#e8dcc0;
+  --ink-soft:#b9a782;
+  --sea:#070d12;
+  --sea-2:#0d1720;
+  --line:#6d5a3a;
+  --shadow:0 10px 30px rgba(0,0,0,.6);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  font-family:var(--font-body);
+  font-size:clamp(15px,.55vw + 13px,17px);
+  line-height:1.65;
+  color:var(--ink);
+  background:
+    var(--grain),
+    repeating-linear-gradient(90deg,#0e1a20 0 3px,#12222a 3px 6px) fixed,
+    var(--sea);
+  min-height:100vh;
+  transition:background-color .4s ease,color .4s ease;
+}
+h1,h2,h3,h4{font-family:var(--font-title);line-height:1.15;margin:0 0 .4em;letter-spacing:.01em}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:.02em}
+h2{font-size:clamp(21px,2.6vw,29px)}
+h3{font-size:clamp(17px,1.6vw,20px)}
+p{margin:0 0 1em}
+a{color:var(--blood);text-decoration-thickness:1px;text-underline-offset:2px}
+html[data-theme="dark"] a{color:#e0a08c}
+a:hover{text-decoration-style:wavy}
+:focus-visible{outline:3px solid var(--brass-2);outline-offset:3px;border-radius:4px}
+::selection{background:var(--brass);color:#1b1206}
+code,kbd,samp,pre{font-family:var(--font-mono);font-size:.92em}
+abbr[title]{text-decoration:underline dotted;cursor:help}
+mark{background:linear-gradient(transparent 12%,#f2d16b 12%);color:inherit;padding:0 .18em;border-radius:3px}
+small{font-size:.82em;color:var(--ink-soft)}
+hr{border:0;height:14px;margin:2rem 0;background:var(--rope);border-radius:8px;opacity:.8}
+img,svg,canvas{max-width:100%;display:block}
+img{height:auto}
+
+/* ============================================================
+   2. Utilidades de layout
+   ============================================================ */
+.wrap{width:min(var(--maxw),100% - 2.5rem);margin-inline:auto}
+.parchment{
+  background:
+    var(--grain),
+    linear-gradient(160deg,var(--paper-2),var(--paper) 55%,var(--paper-2));
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  box-shadow:var(--shadow),inset 0 0 40px rgba(120,80,30,.15);
+  padding:clamp(16px,2.4vw,30px);
+  position:relative;
+}
+.parchment::before{
+  content:"";position:absolute;inset:6px;border:1px dashed rgba(90,67,38,.35);
+  border-radius:calc(var(--radius) - 5px);pointer-events:none;
+}
+.skip{
+  position:absolute;left:-9999px;top:0;background:var(--brass-2);color:#241705;
+  padding:.6rem 1rem;z-index:99;border-radius:0 0 8px 0;
+}
+.skip:focus{left:0}
+.visually-hidden{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0
+}
+.eyebrow{
+  font-family:var(--font-mono);font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--brass);margin:0 0 .5rem
+}
+
+/* ============================================================
+   3. Cabecera y navegación
+   ============================================================ */
+.masthead{
+  position:relative;
+  color:#f2e6c8;
+  background:
+    linear-gradient(180deg,rgba(6,14,18,.35),rgba(6,14,18,.85)),
+    repeating-linear-gradient(90deg,#2c1b0e 0 32px,#33200f 32px 64px);
+  border-bottom:3px solid var(--brass);
+  box-shadow:0 6px 22px rgba(0,0,0,.45);
+  overflow:hidden;
+}
+.masthead::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,225,170,.10) 48%,transparent 60%);
+  animation:glint 7s ease-in-out infinite;
+}
+@keyframes glint{
+  0%,70%,100%{transform:translateX(-30%)}
+  85%{transform:translateX(30%)}
+}
+.masthead__inner{
+  display:grid;grid-template-columns:auto 1fr auto;gap:clamp(12px,2vw,26px);
+  align-items:center;padding:clamp(14px,2vw,22px) 0;
+}
+.brand{display:flex;align-items:center;gap:14px;min-width:0}
+.brand svg{width:clamp(44px,6vw,64px);height:auto;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.brand h1{margin:0;text-shadow:0 2px 0 rgba(0,0,0,.5),0 0 18px rgba(224,180,92,.35)}
+.brand p{margin:.15rem 0 0;font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:#e0c48c;opacity:.85}
+nav.main{display:flex;flex-wrap:wrap;gap:.35rem;justify-content:center}
+nav.main a{
+  color:#f4e8ca;text-decoration:none;padding:.42rem .8rem;border-radius:999px;
+  font-size:.9rem;border:1px solid transparent;transition:.2s;
+}
+nav.main a:hover,nav.main a[aria-current="page"]{
+  background:rgba(224,180,92,.16);border-color:rgba(224,180,92,.5);color:#fff6de
+}
+.tools{display:flex;gap:.5rem;align-items:center}
+.icon-btn{
+  font:inherit;display:inline-flex;align-items:center;gap:.4rem;
+  background:rgba(0,0,0,.3);color:#f2e6c8;border:1px solid var(--line);
+  border-radius:10px;padding:.45rem .7rem;cursor:pointer;transition:.2s
+}
+.icon-btn:hover{background:rgba(224,180,92,.2);border-color:var(--brass-2)}
+.icon-btn:active{transform:translateY(1px)}
+
+/* ============================================================
+   4. Hero
+   ============================================================ */
+main{padding:clamp(20px,3vw,44px) 0 3rem}
+.hero{display:grid;grid-template-columns:1.35fr .9fr;gap:clamp(16px,2.4vw,30px);align-items:start}
+.hero__lede{font-size:1.06em}
+.hero__lede::first-letter{
+  float:left;font-family:var(--font-title);font-size:3.4em;line-height:.8;
+  padding:.06em .12em 0 0;color:var(--blood);
+}
+.ribbon{
+  display:inline-flex;align-items:center;gap:.5rem;background:var(--blood);color:#ffeccd;
+  font-family:var(--font-mono);font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;
+  padding:.35rem .9rem;margin-bottom:1rem;
+  clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%);
+}
+.btn-row{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.2rem}
+.btn{
+  font:inherit;cursor:pointer;border-radius:10px;padding:.65rem 1.15rem;
+  border:1px solid var(--line);background:linear-gradient(180deg,var(--paper-2),var(--paper));
+  color:var(--ink);box-shadow:0 2px 0 rgba(90,67,38,.35);transition:.16s
+}
+.btn:hover{transform:translateY(-1px);box-shadow:0 4px 0 rgba(90,67,38,.3)}
+.btn:active{transform:translateY(1px);box-shadow:none}
+.btn--primary{background:linear-gradient(180deg,var(--brass-2),var(--brass));color:#2a1a05;border-color:#8a6018;font-weight:600}
+.btn--ghost{background:transparent}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+.compass-card{
+  display:grid;place-items:center;gap:.6rem;text-align:center;
+  background:radial-gradient(circle at 50% 40%,rgba(255,240,200,.5),transparent 60%),var(--sea-2);
+  color:#f2e6c8;border-color:var(--brass)
+}
+.compass-card figcaption{font-size:.8rem;letter-spacing:.18em;text-transform:uppercase;color:#e0c48c}
+.compass{width:min(210px,60vw);aspect-ratio:1;border-radius:50%;
+  background:
+    conic-gradient(from 0deg,#c9a24d 0 2deg,#8a6a2c 2deg 90deg,#c9a24d 90deg 92deg,#8a6a2c 92deg 180deg,
+                   #c9a24d 180deg 182deg,#8a6a2c 182deg 270deg,#c9a24d 270deg 272deg,#8a6a2c 272deg 360deg),
+    radial-gradient(circle,#f4e6c4 0 58%,#d8c290 58% 62%,#7a5a28 62% 100%);
+  background-color:#c9a24d;
+  box-shadow:inset 0 0 24px rgba(60,36,10,.55),0 10px 24px rgba(0,0,0,.5);
+  position:relative;display:grid;place-items:center;
+  animation:spin 60s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.compass__needle{
+  position:absolute;width:8%;height:76%;
+  background:linear-gradient(180deg,var(--blood) 0 50%,#2b2b2b 50% 100%);
+  clip-path:polygon(50% 0,100% 42%,50% 100%,0 42%);
+  filter:drop-shadow(0 0 6px rgba(0,0,0,.5));
+  animation:needle 9s ease-in-out infinite alternate;
+}
+@keyframes needle{from{transform:rotate(-18deg)}to{transform:rotate(22deg)}}
+.compass__hub{position:absolute;width:14%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#fff6d8,var(--brass) 70%,#5a3c10);z-index:2;
+  box-shadow:0 0 10px rgba(0,0,0,.6)}
+@media (prefers-reduced-motion:reduce){
+  .compass,.compass__needle,.masthead::after{animation:none !important}
+  html{scroll-behavior:auto}
+}
+
+/* ============================================================
+   5. Rejilla de contenido y tarjetas
+   ============================================================ */
+.layout{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);
+  gap:clamp(16px,2.4vw,30px);align-items:start;margin-top:clamp(20px,3vw,36px)
+}
+section.block{margin-top:clamp(20px,3vw,38px)}
+section.block:first-child{margin-top:0}
+.block__head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.8rem;margin-bottom:.6rem;color:#f2e6c8}
+.block__head h2{margin:0;color:#f6ecd2}
+.block__head .eyebrow{color:var(--brass-2)}
+
+aside.vigia{position:sticky;top:1rem}
+.vigia ul{list-style:none;margin:0;padding:0;display:grid;gap:.6rem}
+.vigia li{display:grid;gap:.15rem;padding-bottom:.55rem;border-bottom:1px dotted rgba(90,67,38,.45)}
+.vigia li:last-child{border-bottom:0}
+.vigia time{font-family:var(--font-mono);font-size:.72rem;color:var(--brass);letter-spacing:.08em}
+
+/* ============================================================
+   6. Artículos, blockquote y código
+   ============================================================ */
+.log-entry{display:grid;gap:.5rem}
+.log-entry+.log-entry{margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid rgba(90,67,38,.3)}
+.meta-line{font-family:var(--font-mono);font-size:.75rem;letter-spacing:.1em;color:var(--brass);text-transform:uppercase}
+blockquote{
+  margin:1.2rem 0;padding:1rem 1.2rem 1rem 2.6rem;position:relative;
+  border-left:4px solid var(--brass);background:rgba(176,125,38,.12);border-radius:0 10px 10px 0;
+  font-style:italic;color:var(--ink-soft);
+}
+blockquote::before{
+  content:"\201C";position:absolute;left:.5rem;top:-.2rem;font-family:var(--font-title);
+  font-size:3.2rem;color:var(--brass);opacity:.55;line-height:1
+}
+blockquote footer{margin-top:.5rem;font-style:normal;font-size:.85rem}
+pre{
+  margin:1rem 0;padding:1rem;border-radius:10px;overflow:auto;
+  background:#12222a;color:#d8e8e4;border:1px solid #2b4a4a;
+  box-shadow:inset 0 0 30px rgba(0,0,0,.4);
+}
+pre code{white-space:pre}
+:not(pre)>code{background:rgba(90,67,38,.14);padding:.1em .38em;border-radius:5px;border:1px solid rgba(90,67,38,.25)}
+kbd{background:#2b2b2b;color:#f3e7c8;padding:.1em .45em;border-radius:5px;border-bottom:2px solid #111;font-size:.85em}
+dl.terms{display:grid;grid-template-columns:auto 1fr;gap:.4rem 1rem;margin:0}
+dl.terms dt{font-weight:700;font-family:var(--font-title)}
+dl.terms dd{margin:0;color:var(--ink-soft)}
+
+/* ============================================================
+   7. Tabla de botín
+   ============================================================ */
+.table-wrap{overflow-x:auto;border-radius:10px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+caption{caption-side:top;text-align:left;padding:.6rem .8rem;font-family:var(--font-mono);
+  font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--brass)}
+thead th{position:sticky;top:0;background:var(--sea-2);color:#f2e6c8;text-align:left;
+  padding:.6rem .8rem;font-family:var(--font-title);font-size:.9rem;letter-spacing:.04em;z-index:1}
+tbody th,tbody td{padding:.55rem .8rem;border-top:1px solid rgba(90,67,38,.25);text-align:left}
+tbody tr:nth-child(odd){background:rgba(176,125,38,.08)}
+tbody tr:hover{background:rgba(176,125,38,.2)}
+tfoot td,tfoot th{padding:.6rem .8rem;border-top:2px solid var(--brass);font-weight:700}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+meter,progress{width:120px;height:.85rem;vertical-align:middle}
+meter::-webkit-meter-bar{background:rgba(90,67,38,.2);border-radius:999px}
+meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,var(--teal),#4aa39c);border-radius:999px}
+meter::-moz-meter-bar{background:linear-gradient(90deg,var(--teal),#4aa39c);border-radius:999px}
+progress{appearance:none;border:1px solid var(--line);border-radius:999px;background:rgba(90,67,38,.18);overflow:hidden}
+progress::-webkit-progress-bar{background:transparent}
+progress::-webkit-progress-value{background:linear-gradient(90deg,var(--brass),var(--brass-2))}
+progress::-moz-progress-bar{background:var(--brass)}
+
+/* ============================================================
+   8. Formulario
+   ============================================================ */
+form.recluta{display:grid;gap:1.1rem}
+fieldset{border:1px solid rgba(90,67,38,.45);border-radius:12px;padding:1rem 1.1rem .8rem;margin:0;min-width:0}
+legend{font-family:var(--font-title);font-size:1rem;padding:0 .5rem;color:var(--brass);letter-spacing:.05em}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem}
+.field{display:grid;gap:.3rem;min-width:0}
+.field>label{font-size:.82rem;font-family:var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft)}
+input,select,textarea{
+  font:inherit;color:var(--ink);background:var(--paper-2);
+  border:1px solid var(--line);border-radius:9px;padding:.55rem .7rem;width:100%;
+  transition:border-color .18s,box-shadow .18s
+}
+textarea{resize:vertical;min-height:96px}
+input:hover,select:hover,textarea:hover{border-color:var(--brass)}
+input:focus,select:focus,textarea:focus{
+  outline:none;border-color:var(--brass);box-shadow:0 0 0 3px rgba(176,125,38,.28)
+}
+input:invalid:not(:placeholder-shown){border-color:var(--blood)}
+input[type="range"]{padding:0;height:1.6rem;accent-color:var(--brass);background:transparent;border:0}
+input[type="color"]{padding:.15rem;height:2.6rem;cursor:pointer}
+input[type="file"]{padding:.4rem;font-size:.85rem}
+input[type="checkbox"],input[type="radio"]{width:auto;accent-color:var(--blood);transform:translateY(1px)}
+.choice{display:flex;gap:.5rem;align-items:flex-start;font-size:.92rem}
+.choice label{cursor:pointer}
+.hint{font-size:.78rem;color:var(--ink-soft)}
+.row-inline{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+output{font-family:var(--font-mono);font-size:.85rem;color:var(--ink-soft)}
+.strength{height:.55rem;border-radius:999px;background:rgba(90,67,38,.22);overflow:hidden;margin-top:.35rem}
+.strength span{display:block;height:100%;width:0;border-radius:999px;transition:width .25s,background-color .25s}
+.message{
+  border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:8px;
+  padding:.7rem .9rem;background:rgba(47,111,107,.12);font-size:.9rem
+}
+.message[hidden]{display:none}
+.message--error{border-left-color:var(--blood);background:rgba(138,44,28,.12)}
+
+/* ============================================================
+   9. Mapa, canvas y detalles
+   ============================================================ */
+.map-frame{position:relative;border-radius:12px;overflow:hidden;border:2px solid var(--brass);
+  box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+canvas#sea{display:block;width:100%;height:clamp(190px,26vw,290px);background:linear-gradient(180deg,#0d1c24,#16323c)}
+.map-frame figcaption{padding:.55rem .8rem;background:rgba(6,14,18,.85);color:#d9c9a4;
+  font-family:var(--font-mono);font-size:.75rem;letter-spacing:.1em}
+svg.chart{width:100%;height:auto;background:linear-gradient(160deg,#e6d4a8,#d8c08a);display:block}
+.route{stroke-dasharray:7 6;animation:march 22s linear infinite}
+@keyframes march{to{stroke-dashoffset:-260}}
+.island{fill:#7d6a3f;stroke:#4a3a1c;stroke-width:1.4}
+.island--sand{fill:#cbb579}
+.grid-lines{stroke:rgba(74,58,28,.25);stroke-width:.7}
+.ship{animation:bob 3.4s ease-in-out infinite;transform-origin:center}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-4px) rotate(1.5deg)}}
+
+details{border:1px solid rgba(90,67,38,.45);border-radius:10px;padding:.1rem .9rem;background:rgba(255,255,255,.12)}
+details+details{margin-top:.6rem}
+summary{cursor:pointer;padding:.6rem 0;font-family:var(--font-title);font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";display:inline-block;margin-right:.5rem;color:var(--brass);transition:transform .2s}
+details[open] summary::before{transform:rotate(90deg)}
+details[open]{padding-bottom:.6rem}
+
+dialog{
+  border:2px solid var(--brass);border-radius:16px;padding:0;max-width:min(520px,92vw);
+  background:linear-gradient(160deg,var(--paper-2),var(--paper));color:var(--ink);
+  box-shadow:0 30px 80px rgba(0,0,0,.6)
+}
+dialog::backdrop{background:rgba(8,14,18,.72);backdrop-filter:blur(3px)}
+@supports not (backdrop-filter:blur(3px)){dialog::backdrop{background:rgba(8,14,18,.85)}}
+.dialog__head{padding:1rem 1.2rem .6rem;border-bottom:1px solid rgba(90,67,38,.35)}
+.dialog__body{padding:1rem 1.2rem}
+.dialog__foot{padding:.8rem 1.2rem 1.2rem;display:flex;gap:.6rem;justify-content:flex-end}
+
+/* ============================================================
+   10. Pie
+   ============================================================ */
+footer.site{
+  margin-top:3rem;padding:2rem 0 3rem;color:#d9c9a4;
+  background:linear-gradient(180deg,rgba(6,14,18,.4),rgba(6,14,18,.9));
+  border-top:3px solid var(--brass)
+}
+footer.site a{color:var(--brass-2)}
+.footer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.6rem}
+footer.site address{font-style:normal}
+footer.site h3{font-size:.95rem;color:#f4e8ca;letter-spacing:.08em;text-transform:uppercase}
+
+/* ============================================================
+   11. Animación de entrada y responsive
+   ============================================================ */
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .6s ease,transform .6s ease}
+.reveal.is-in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr}
+  .layout{grid-template-columns:1fr}
+  aside.vigia{position:static}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+  .masthead__inner{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .tools{justify-content:center}
+}
+@media (max-width:520px){
+  .brand h1{font-size:26px}
+  nav.main a{font-size:.82rem;padding:.35rem .6rem}
+}
+@supports (container-type:inline-size){
+  .hero .parchment{container-type:inline-size}
+  @container (max-width:420px){
+    .hero__lede{font-size:1em}
+    .btn{flex:1 1 auto;text-align:center}
+  }
+}</style></head><body><a class="skip" href="#main">Saltar al contenido</a><header class="masthead"><div class="wrap masthead__inner"><div class="brand"><svg aria-label="Calavera con tibias cruzadas" role="img" viewBox="0 0 64 64"><defs><linearGradient id="bone" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fbf2d8"></stop><stop offset="1" stop-color="#c9b183"></stop></linearGradient></defs><circle cx="32" cy="26" fill="url(#bone)" r="16"></circle><path d="M20 40h24l-3 8H23z" fill="url(#bone)"></path><circle cx="26" cy="24" fill="#1d1206" r="4.2"></circle><circle cx="38" cy="24" fill="#1d1206" r="4.2"></circle><path d="M32 29l-2.6 5.2h5.2z" fill="#1d1206"></path><path d="M8 52l40-14M56 52L16 38" stroke="url(#bone)" stroke-linecap="round" stroke-width="7"></path></svg><div><h1>La Taberna del Kraken</h1><p>Prueba de motor · sin recursos externos</p></div></div><nav aria-label="Navegación principal" class="main"><a aria-current="page" href="#main">Inicio</a><a href="#botin">Botín</a><a href="#recluta">Reclutamiento</a><a href="#mapa">Carta marina</a><a href="#tripulacion">Tripulación</a></nav><div class="tools"><button aria-pressed="true" class="icon-btn" id="theme-toggle" type="button"><span aria-hidden="true">☾</span><span id="theme-label">Día</span></button><button aria-pressed="false" class="icon-btn" id="sound-btn" title="Sonido del vigía" type="button"><span aria-hidden="true">♪</span><span class="visually-hidden">Sonido</span></button></div></div></header><main class="wrap" id="main"><section aria-labelledby="hero-title" class="hero"><div class="parchment reveal is-in"><span class="ribbon">Aviso a navegantes</span><h2 id="hero-title">Cartas de marear para un motor nuevo</h2><p class="hero__lede">Esta página es una prueba de navegación:<strong>todo el adorno es CSS y SVG en línea</strong>,
+        sin una sola petición de red. Si el motor a medio construir la pinta y la deja
+        interactiva, va por buen camino.</p><p>Hay<mark>formularios con validación nativa</mark>, tablas con cabecera fija,<code>&lt;dialog&gt;</code>,<code>&lt;details&gt;</code>,<code>&lt;template&gt;</code>,<code>&lt;canvas&gt;</code>animado,<code>&lt;meter&gt;</code>,<code>&lt;progress&gt;</code>y un puñado de APIs modernas con su alternativa cuando no existan.</p><blockquote cite="https://es.wikipedia.org/wiki/Edad_de_oro_de_la_pirater%C3%ADa"><p>«En el mar no hay jueces, solo viento y deudas.»</p><footer>—<cite>Dicho de taberna</cite>, atribuido a<abbr title="Capitán">Cap.</abbr>Morgan</footer></blockquote><div class="btn-row"><a class="btn btn--primary" href="#recluta">Alistarse en la tripulación</a><a class="btn btn--ghost" href="#mapa">Ver la carta marina</a></div></div><figure class="parchment compass-card reveal is-in"><div aria-hidden="true" class="compass"><span class="compass__needle"></span><span class="compass__hub"></span></div><figcaption>Rosa de los vientos ·<time datetime="2026-11-27">27 de noviembre</time></figcaption></figure></section><div class="layout"><div><section aria-labelledby="bitacora-title" class="block reveal is-in" id="bitacora"><div class="block__head"><h2 id="bitacora-title">Bitácora del vigía</h2><span class="eyebrow">Registro 04</span></div><article class="parchment log-entry"><p class="meta-line"><time datetime="2026-11-27T06:12">27 nov · 06:12</time>·<data value="mar-gruesa">mar gruesa</data>·<small>viento<abbr title="noroeste">NO</abbr>fuerza 6</small></p><h3>Se avistó tierra a babor</h3><p>La guardia de<em>proa</em>juró ver un faro donde ayer solo había niebla.
+            El<dfn title="Instrumento para medir la altura de los astros">astrolabio</dfn>marcó<s>once</s><ins>doce</ins>grados y el<var>rumbo</var>quedó fijado en<samp>N 12° O</samp>. Recogemos velas y esperamos.</p><pre><code>{
+  &quot;vigia&quot;: &quot;Anselmo el Tuerto&quot;,
+  &quot;avistamiento&quot;: { &quot;grados&quot;: 12, &quot;rumbo&quot;: &quot;NO&quot;, &quot;hora&quot;: &quot;06:12&quot; },
+  &quot;orden&quot;: &quot;mantener rumbo y no disparar&quot;,
+  &quot;nota&quot;: &quot;si es un faro, nos han tendido una trampa&quot;
+}</code></pre><p>Pulsa<kbd>Ctrl</kbd>+<kbd>K</kbd>en la taberna real para abrir la consola de mandos.
+            Aquí no hace nada, pero comprueba que los eventos de teclado llegan.</p></article></section><section aria-labelledby="botin-title" class="block reveal is-in" id="botin"><div class="block__head"><h2 id="botin-title">El botín del mes</h2><span class="eyebrow">Contabilidad dudosa</span></div><div class="parchment"><div class="table-wrap"><table><caption>Reparto acordado en cubierta, sin trampas (por ahora)</caption><colgroup><col style="width:38%"><col><col><col></colgroup><thead><tr><th scope="col">Tesoro</th><th class="num" scope="col">Piezas</th><th scope="col">Estado</th><th scope="col">Reparto</th></tr></thead><tbody><tr><th scope="row">Doblones de a ocho</th><td class="num">1 240</td><td>En el cofre</td><td><meter high="75" low="25" max="100" min="0" optimum="90" value="82">82%</meter></td></tr><tr><th scope="row">Perlas de la isla</th><td class="num">318</td><td>Repartidas</td><td><meter max="100" min="0" value="45">45%</meter></td></tr><tr><th scope="row">Ron de Jamaica</th><td class="num">96</td><td>Se está agotando</td><td><meter high="80" low="50" max="100" min="0" optimum="10" value="12">12%</meter></td></tr><tr><th scope="row">Mapa del almirante</th><td class="num">1</td><td>Falta un trozo</td><td><progress max="8" value="5">5 de 8</progress></td></tr></tbody><tfoot><tr><th scope="row">Total estimado</th><td class="num">1 655</td><td colspan="2"><small>Sin contar lo que se quedó el contramaestre</small></td></tr></tfoot></table></div></div></section><section aria-labelledby="mapa-title" class="block reveal is-in" id="mapa"><div class="block__head"><h2 id="mapa-title">Carta marina</h2><span class="eyebrow">Canvas + SVG</span></div><div class="parchment"><figure class="map-frame" style="margin:0"><canvas aria-label="Mar animado con el rumbo del navío" height="260" id="sea" role="img" width="640"></canvas><figcaption>Fotograma en vivo ·<output id="fps">—</output>· sin vídeo ni imágenes externas</figcaption></figure><hr><figure class="map-frame" style="margin:0"><svg aria-labelledby="chart-title chart-desc" class="chart" role="img" viewBox="0 0 640 300"><title id="chart-title">Carta de las islas del Kraken</title><desc id="chart-desc">Ruta punteada entre tres islas con un navío en movimiento.</desc><defs><pattern height="32" id="grid" patternUnits="userSpaceOnUse" width="32"><path class="grid-lines" d="M32 0H0V32" fill="none"></path></pattern><linearGradient id="deep" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#e8d6ab"></stop><stop offset="1" stop-color="#cdb27c"></stop></linearGradient></defs><rect fill="url(#deep)" height="300" width="640"></rect><rect fill="url(#grid)" height="300" width="640"></rect><path class="island" d="M70 200c18-34 62-52 96-38s42 54 18 74-82 20-104-6-24-22-10-30z"></path><path class="island island--sand" d="M430 90c26-26 74-30 100-6s16 62-14 76-78 6-96-22-14-32 10-48z"></path><path class="island" d="M250 120c14-20 44-24 58-6s6 38-12 48-40 4-50-14-8-20 4-28z"></path><path class="route" d="M120 210C200 160 250 170 300 140s90-40 160-30" fill="none" stroke="#8a2c1c" stroke-linecap="round" stroke-width="2.4"></path><g class="ship" transform="translate(300 136)"><path d="M-22 6h44l-8 12h-28z" fill="#4a3418"></path><path d="M0 6V-26l16 32z" fill="#f4e6c4" stroke="#4a3418" stroke-width="1.2"></path><path d="M0 6V-18l-12 24z" fill="#e6d3a8" stroke="#4a3418" stroke-width="1.2"></path></g><text fill="#4a3a1c" font-family="monospace" font-size="11" x="96" y="248">ISLA DEL GRILLETE</text><text fill="#4a3a1c" font-family="monospace" font-size="11" x="436" y="176">CAYO DEL KRAKEN</text><text fill="#4a3a1c" font-family="monospace" font-size="11" x="252" y="196">ROCA</text><g fill="#8a2c1c" font-family="serif" font-size="15"><text x="586" y="32">N</text><text x="12" y="290">O</text></g></svg><figcaption>Ruta del navío · animación CSS sobre SVG en línea</figcaption></figure></div></section><section aria-labelledby="recluta-title" class="block reveal is-in" id="recluta"><div class="block__head"><h2 id="recluta-title">Reclutamiento</h2><span class="eyebrow">Formulario de prueba</span></div><form class="parchment recluta" id="crew-form" novalidate=""><fieldset><legend>Filiación</legend><div class="grid-2"><div class="field"><label for="f-name">Nombre de guerra</label><input autocomplete="nickname" id="f-name" maxlength="40" minlength="3" name="name" placeholder="Perro Negro" required="" spellcheck="false" type="text"><span class="hint">Entre 3 y 40 caracteres.</span></div><div class="field"><label for="f-mail">Correo del puerto</label><input autocomplete="email" id="f-mail" list="puertos" name="email" placeholder="capitan@taberna.example" required="" type="email"><datalist id="puertos"><option value="capitan@taberna.example"></option><option value="vigia@taberna.example"></option><option value="contramaestre@taberna.example"></option></datalist></div><div class="field"><label for="f-pass">Contraseña del cofre</label><input autocomplete="new-password" id="f-pass" minlength="6" name="password" placeholder="mínimo 6" required="" type="password"><div aria-hidden="true" class="strength"><span id="pass-bar"></span></div><span class="hint" id="pass-hint">Fuerza: sin abrir</span></div><div class="field"><label for="f-url">Bitácora personal</label><input id="f-url" inputmode="url" name="site" placeholder="https://ejemplo.example" type="url"></div></div></fieldset><fieldset><legend>Oficio a bordo</legend><div class="grid-3"><div class="field"><label for="f-role">Puesto</label><select id="f-role" name="role" required=""><optgroup label="Cubierta"><option value="timonel">Timonel</option><option value="vigia">Vigía</option><option value="artillero">Artillero</option></optgroup><optgroup label="Bodega"><option value="cocinero">Cocinero</option><option value="carpintero">Carpintero</option><option value="contable">Contable (desconfiamos)</option></optgroup></select></div><div class="field"><label for="f-tel">Señal de humo</label><input id="f-tel" inputmode="tel" name="tel" pattern="[0-9 +()-]{6,20}" placeholder="+34 600 000 000" type="tel"></div><div class="field"><label for="f-born">Nacido en el mar</label><input id="f-born" max="2026-12-31" min="1600-01-01" name="born" type="date" value="1700-01-01"></div><div class="field"><label for="f-years">Años de salitre</label><input id="f-years" max="60" min="0" name="years" step="1" type="number" value="7"></div><div class="field"><label for="f-share">Parte del botín<output for="f-share" id="share-out">35</output>%</label><input id="f-share" max="50" min="5" name="share" step="5" type="range" value="35"></div><div class="field"><label for="f-color">Color del pañuelo</label><input id="f-color" name="bandana" type="color" value="#8a2c1c"></div></div></fieldset><fieldset><legend>Condiciones</legend><div aria-label="Bebida preferida" class="row-inline" role="radiogroup"><span class="hint">Bebida:</span><label class="choice"><input checked="" name="drink" type="radio" value="ron">Ron</label><label class="choice"><input name="drink" type="radio" value="grog">Grog</label><label class="choice"><input name="drink" type="radio" value="agua">Agua (sospechoso)</label></div><div class="field"><label for="f-msg">Mensaje al capitán</label><textarea id="f-msg" maxlength="240" name="msg" placeholder="Cuente una mentira creíble…"></textarea><span class="hint" style=""><output for="f-msg" id="msg-count">0</output>/ 240 caracteres</span></div><div class="row-inline"><label class="choice"><input name="terms" required="" type="checkbox">Acepto el<a href="#reglas">código de la tripulación</a></label><label class="choice"><input checked="" name="patch" type="checkbox">Acepto parche en el ojo</label></div><div class="field"><label for="f-doc">Carta de recomendación<small>(opcional)</small></label><input accept=".txt,.pdf,.md" id="f-doc" multiple="" name="doc" type="file"><span class="hint" id="file-list">Ningún archivo elegido.</span></div><div class="field"><label for="f-search">Buscar en la bodega</label><input id="f-search" name="q" placeholder="ron, mapa, pólvora…" type="search"></div></fieldset><div class="row-inline"><button class="btn btn--primary" type="submit">Firmar el contrato</button><button class="btn" type="reset">Borrar todo</button><button class="btn btn--ghost" id="fill-demo" type="button">Rellenar de ejemplo</button><span class="hint" id="form-state">Sin validar todavía.</span></div><p class="message" hidden="" id="form-message" role="status"></p></form></section><section aria-labelledby="trip-title" class="block reveal is-in" id="tripulacion"><div class="block__head"><h2 id="trip-title">Tripulación</h2><span class="eyebrow">template + localStorage</span></div><div class="parchment"><p>El capitán es<strong id="captain-name">nadie todavía</strong>.
+            Este nombre se guarda en<code>localStorage</code>; si el motor no lo soporta,
+            el campo se queda en memoria y la página sigue funcionando.</p><div class="row-inline"><label class="visually-hidden" for="captain-input">Nombre del capitán</label><input id="captain-input" maxlength="24" placeholder="Nombre del capitán" type="text"><button class="btn btn--ghost" id="captain-save" type="button">Firmar</button><button class="btn btn--ghost" id="copy-btn" type="button">Copiar el manifiesto</button></div><hr><ul id="crew-list" style="list-style:none;padding:0;margin:0;display:grid;gap:.5rem"></ul><template id="crew-template"><li style="display:flex;gap:.6rem;align-items:baseline;border-bottom:1px dotted rgba(90,67,38,.4);padding-bottom:.4rem"><span class="crew-role" style="font-family:var(--font-mono);font-size:.75rem;color:var(--brass);text-transform:uppercase;min-width:8.5rem"></span><span class="crew-name"></span></li></template><hr><details><summary>¿Qué APIs se prueban aquí?</summary><dl class="terms"><dt>DOM</dt><dd><code>querySelector</code>,<code>closest</code>,<code>dataset</code>,<code>classList</code>, clonado de<code>&lt;template&gt;</code>.</dd><dt>Eventos</dt><dd><code>submit</code>,<code>input</code>,<code>change</code>,<code>keydown</code>, delegación en el contenedor.</dd><dt>Dibujo</dt><dd><code>canvas 2D</code>con<code>requestAnimationFrame</code>y ajuste por<code>devicePixelRatio</code>.</dd><dt>Persistencia</dt><dd><code>localStorage</code>con<code>try/catch</code>.</dd><dt>Observadores</dt><dd><code>IntersectionObserver</code>para las apariciones, con alternativa directa.</dd><dt>Audio</dt><dd><code>AudioContext</code>generando un tono, sin archivos.</dd></dl></details><details><summary>Código de la tripulación</summary><ol><li>No se abandona a un compañero por una caja de doblones.</li><li>El reparto se hace en cubierta, a la vista de todos.</li><li>La última palabra la tiene el capitán… y la mar.</li></ol></details><details><summary>Nota para el motor</summary><p class="hint" id="support-note">✗ grid · ✗ flex · ✗ variables CSS · ✗ sticky · ✗ &lt;dialog&gt; · ✗ IntersectionObserver · ✓ canvas 2D · ✗ localStorage</p><p class="hint" id="reglas">Si ves esta página sin estilos, el motor no aplicó la hoja o falló el análisis del CSS.</p></details></div></section></div><aside aria-labelledby="vigia-title" class="parchment vigia reveal is-in"><h2 id="vigia-title" style="font-size:1.05rem">Avisos del vigía</h2><ul><li><time datetime="2026-11-27T05:40">05:40</time><span>Niebla cerrada en el estrecho. Se navega por sonda.</span></li><li><time datetime="2026-11-27T04:10">04:10</time><span>Un bergantín sin bandera nos siguió dos leguas y viró.</span></li><li><time datetime="2026-11-26T22:05">22:05</time><span>Se raciona el ron.<small>Motín probable.</small></span></li></ul><hr><p class="hint">Prueba de<code>position: sticky</code>: este panel debe quedarse pegado al desplazarte.</p><progress id="days" max="30" value="18">18</progress><p class="hint"><output for="days" id="days-out">18</output>de 30 días en alta mar.</p></aside></div></main><footer class="site"><div class="wrap footer-grid"><div><h3>La taberna</h3><address>Muelle Viejo, 7<br>Puerto de la Niebla<br><a href="mailto:capitan@taberna.example">capitan@taberna.example</a><br><a href="tel:+34600000000">+34 600 000 000</a></address></div><div><h3>Atajos</h3><p><kbd>Tab</kbd>recorre los controles ·<kbd>Esc</kbd>cierra el diálogo</p><p><a href="#main">Volver arriba ↑</a></p></div><div><h3>Estado</h3><p class="hint" id="engine-state">1 de 8 capacidades detectadas.</p><p><small>Sin peticiones de red. Todo el arte es CSS y SVG en línea.</small></p></div></div></footer><dialog aria-labelledby="dialog-title" id="crew-dialog"><div class="dialog__head"><h2 id="dialog-title" style="margin:0">Bienvenido a bordo</h2><p class="hint" style="margin:.3rem 0 0">Contrato firmado con tinta y ron.</p></div><div class="dialog__body" id="dialog-body"></div><div class="dialog__foot"><button class="btn" id="dialog-close" type="button">Cerrar</button></div></dialog><script>(function () {
+  "use strict";
+
+  var doc = document;
+  var $ = function (sel, root) { return (root || doc).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || doc).querySelectorAll(sel)); };
+
+  function has(api) { try { return typeof api === "function"; } catch (e) { return false; } }
+
+  /* ---------- Tema claro / oscuro ---------- */
+  var themeToggle = $("#theme-toggle");
+  var themeLabel = $("#theme-label");
+  var STORE_KEY = "taberna.pirata.v1";
+  var store = {
+    get: function (k, fallback) {
+      try { var v = window.localStorage.getItem(k); return v === null ? fallback : v; }
+      catch (e) { return fallback; }
+    },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  function applyTheme(mode, announce) {
+    doc.documentElement.setAttribute("data-theme", mode);
+    if (themeLabel) themeLabel.textContent = mode === "dark" ? "Día" : "Noche";
+    if (themeToggle) themeToggle.setAttribute("aria-pressed", mode === "dark" ? "true" : "false");
+    if (announce) store.set(STORE_KEY + ".theme", mode);
+  }
+
+  var savedTheme = store.get(STORE_KEY + ".theme", null);
+  var prefersDark = false;
+  try { prefersDark = !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches); } catch (e) {}
+  applyTheme(savedTheme || (prefersDark ? "dark" : "light"), false);
+
+  if (themeToggle) {
+    themeToggle.addEventListener("click", function () {
+      var next = doc.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next, true);
+    });
+  }
+
+  /* ---------- Sonido sintetizado (sin archivos) ---------- */
+  var soundOn = false;
+  var soundCtx = null;
+  var soundBtn = $("#sound-btn");
+  if (soundBtn) {
+    soundBtn.addEventListener("click", function () {
+      soundOn = !soundOn;
+      soundBtn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+      if (!soundOn) return;
+      try {
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return;
+        if (!soundCtx) soundCtx = new Ctor();
+        var t0 = soundCtx.currentTime;
+        var osc = soundCtx.createOscillator();
+        var gain = soundCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(392, t0);
+        osc.frequency.exponentialRampToValueAtTime(262, t0 + 0.5);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.08, t0 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+        osc.connect(gain); gain.connect(soundCtx.destination);
+        osc.start(t0); osc.stop(t0 + 0.62);
+      } catch (e) { /* sin audio, la página sigue */ }
+    });
+  }
+
+  /* ---------- Aparición de bloques ---------- */
+  var revealables = $$(".reveal");
+  if (window.IntersectionObserver) {
+    try {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-in");
+            io.unobserve(entry.target);
+          }
+        });
+      }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+      revealables.forEach(function (el) { io.observe(el); });
+    } catch (e) { revealables.forEach(function (el) { el.classList.add("is-in"); }); }
+  } else {
+    revealables.forEach(function (el) { el.classList.add("is-in"); });
+  }
+
+  /* ---------- Tabla de canje ya pintada (sin JS) ---------- */
+
+  /* ---------- Canvas: mar y rumbo ---------- */
+  var canvas = $("#sea");
+  var fpsOut = $("#fps");
+  var reduceMotion = false;
+  try { reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+  var ctx2d = null;
+  try { ctx2d = canvas && canvas.getContext ? canvas.getContext("2d") : null; } catch (e) { ctx2d = null; }
+
+  /* Solo se redimensiona el lienzo cuando cambia su caja: asignar width/height
+     en cada fotograma reinicia el contexto y mata el rendimiento. */
+  var canvasBox = { w: 0, h: 0 };
+
+  function sizeCanvas(force) {
+    if (!canvas || !ctx2d) return canvasBox;
+    var ratio = window.devicePixelRatio || 1;
+    var rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { width: 640, height: 260 };
+    var w = Math.max(1, Math.round(rect.width || 640));
+    var h = Math.max(1, Math.round(rect.height || 260));
+    if (!force && w === canvasBox.w && h === canvasBox.h) return canvasBox;
+    canvasBox = { w: w, h: h };
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+    if (ctx2d.setTransform) ctx2d.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return canvasBox;
+  }
+
+  var t0 = 0, frames = 0, lastFps = 0;
+
+  function drawSea(now) {
+    if (!ctx2d || !canvas) return;
+    var box = sizeCanvas();
+    var w = box ? box.w : 640, h = box ? box.h : 260;
+    var time = reduceMotion ? 0 : (now - t0) / 1000;
+
+    ctx2d.clearRect(0, 0, w, h);
+
+    // Cielo con degradado
+    var sky = ctx2d.createLinearGradient ? ctx2d.createLinearGradient(0, 0, 0, h) : null;
+    if (sky) {
+      sky.addColorStop(0, "#0a1922");
+      sky.addColorStop(0.55, "#16414d");
+      sky.addColorStop(1, "#1d5c63");
+      ctx2d.fillStyle = sky;
+    } else {
+      ctx2d.fillStyle = "#14303a";
+    }
+    ctx2d.fillRect(0, 0, w, h);
+
+    // Estrellas
+    ctx2d.fillStyle = "rgba(244,236,214,.75)";
+    for (var i = 0; i < 26; i++) {
+      var sx = ((i * 137) % 997) / 997 * w;
+      var sy = ((i * 71) % 313) / 313 * h * 0.45;
+      var r = (i % 3 === 0) ? 1.4 : 0.9;
+      ctx2d.fillRect(sx, sy, r, r);
+    }
+
+    // Luna
+    ctx2d.beginPath();
+    ctx2d.arc(w * 0.82, h * 0.22, Math.max(10, h * 0.07), 0, Math.PI * 2);
+    ctx2d.fillStyle = "rgba(240,228,190,.9)";
+    ctx2d.fill();
+
+    // Olas
+    for (var layer = 0; layer < 3; layer++) {
+      var amp = 7 + layer * 5;
+      var baseY = h * (0.62 + layer * 0.09);
+      var speed = 0.6 + layer * 0.35;
+      var alpha = 0.55 - layer * 0.12;
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, h);
+      for (var x = 0; x <= w; x += 6) {
+        var y = baseY + Math.sin((x / (52 + layer * 24)) + time * speed) * amp;
+        ctx2d.lineTo(x, y);
+      }
+      ctx2d.lineTo(w, h);
+      ctx2d.closePath();
+      ctx2d.fillStyle = "rgba(20," + (90 - layer * 14) + "," + (110 - layer * 10) + "," + alpha + ")";
+      ctx2d.fill();
+    }
+
+    // Navío simple
+    var shipX = (w * 0.5) + Math.sin(time * 0.5) * (w * 0.18);
+    var shipY = h * 0.63 + Math.cos(time * 0.9) * 3;
+    ctx2d.fillStyle = "#2b1d10";
+    ctx2d.beginPath();
+    ctx2d.moveTo(shipX - 18, shipY);
+    ctx2d.lineTo(shipX + 18, shipY);
+    ctx2d.lineTo(shipX + 11, shipY + 9);
+    ctx2d.lineTo(shipX - 11, shipY + 9);
+    ctx2d.closePath();
+    ctx2d.fill();
+    ctx2d.fillStyle = "#f2e6c8";
+    ctx2d.beginPath();
+    ctx2d.moveTo(shipX, shipY - 2);
+    ctx2d.lineTo(shipX, shipY - 24);
+    ctx2d.lineTo(shipX + 13, shipY - 2);
+    ctx2d.closePath();
+    ctx2d.fill();
+
+    // FPS
+    frames++;
+    if (now - lastFps > 500) {
+      if (fpsOut) fpsOut.textContent = Math.round(frames * 1000 / (now - lastFps)) + " fps";
+      frames = 0;
+      lastFps = now;
+    }
+  }
+
+  if (ctx2d && window.requestAnimationFrame) {
+    t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    lastFps = t0;
+    var loop = function (ts) {
+      try { drawSea(ts); } catch (e) { return; }
+      window.requestAnimationFrame(loop);
+    };
+    window.requestAnimationFrame(loop);
+    if (window.addEventListener) {
+      window.addEventListener("resize", function () { sizeCanvas(true); });
+    }
+  } else if (canvas) {
+    // Sin canvas 2D: dejamos un fondo degradado y avisamos en el pie.
+    canvas.style.background = "linear-gradient(180deg,#0a1922,#1d5c63)";
+  }
+
+  /* ---------- Formulario ---------- */
+  var form = $("#crew-form");
+  var msg = $("#form-message");
+  var stateOut = $("#form-state");
+  var shareInput = $("#f-share");
+  var shareOut = $("#share-out");
+  var msgInput = $("#f-msg");
+  var msgCount = $("#msg-count");
+  var passInput = $("#f-pass");
+  var passBar = $("#pass-bar");
+  var passHint = $("#pass-hint");
+  var fileInput = $("#f-doc");
+  var fileList = $("#file-list");
+
+  function setState(text, isError) {
+    if (stateOut) stateOut.textContent = text;
+    if (!msg) return;
+    msg.hidden = false;
+    msg.textContent = text;
+    msg.className = "message" + (isError ? " message--error" : "");
+  }
+
+  if (shareInput && shareOut) {
+    shareInput.addEventListener("input", function () { shareOut.textContent = shareInput.value; });
+  }
+
+  if (msgInput && msgCount) {
+    var countChars = function () {
+      msgCount.textContent = String(msgInput.value.length);
+      if (msgInput.value.length > 200) msgCount.parentNode.style.color = "var(--blood)";
+      else msgCount.parentNode.style.color = "";
+    };
+    msgInput.addEventListener("input", countChars);
+    countChars();
+  }
+
+  if (passInput && passBar && passHint) {
+    passInput.addEventListener("input", function () {
+      var v = passInput.value || "";
+      var score = 0;
+      if (v.length >= 6) score++;
+      if (v.length >= 10) score++;
+      if (/[A-Z]/.test(v) && /[a-z]/.test(v)) score++;
+      if (/[0-9]/.test(v)) score++;
+      if (/[^A-Za-z0-9]/.test(v)) score++;
+      var pct = Math.min(100, score * 20);
+      passBar.style.width = pct + "%";
+      passBar.style.backgroundColor = pct < 40 ? "#8a2c1c" : pct < 80 ? "#b07d26" : "#2f6f6b";
+      passHint.textContent = "Fuerza: " + (["sin abrir", "débil", "justa", "aceptable", "buena", "excelente"][score] || "sin abrir");
+    });
+  }
+
+  if (fileInput && fileList) {
+    fileInput.addEventListener("change", function () {
+      var files = fileInput.files;
+      if (!files || !files.length) { fileList.textContent = "Ningún archivo elegido."; return; }
+      var names = [];
+      for (var i = 0; i < files.length; i++) names.push(files[i].name);
+      fileList.textContent = files.length + " archivo(s): " + names.join(", ");
+    });
+  }
+
+  if (form) {
+    form.addEventListener("submit", function (event) {
+      if (event.preventDefault) event.preventDefault();
+
+      var terms = form.querySelector('input[name="terms"]');
+      if (terms && !terms.checked) {
+        setState("Falta aceptar el código de la tripulación.", true);
+        if (terms.focus) terms.focus();
+        return;
+      }
+
+      if (form.checkValidity && !form.checkValidity()) {
+        setState("Hay campos obligatorios mal escritos. Revisa los marcados.", true);
+        if (form.reportValidity) form.reportValidity();
+        return;
+      }
+
+      var data = {};
+      try {
+        var fd = new FormData(form);
+        fd.forEach(function (value, key) { data[key] = value; });
+      } catch (e) {
+        $$("input,select,textarea", form).forEach(function (el) {
+          if (el.name) data[el.name] = el.value;
+        });
+      }
+
+      var name = (data.name || "").trim() || "anónimo";
+      setState("Contrato firmado por " + name + " (" + (data.role || "sin puesto") + ").", false);
+
+      var body = $("#dialog-body");
+      if (body) {
+        body.innerHTML = "";
+        var lines = [
+          ["Nombre", name],
+          ["Correo", data.email || "—"],
+          ["Puesto", data.role || "—"],
+          ["Bebida", data.drink || "—"],
+          ["Parte del botín", (data.share || "35") + "%"],
+          ["Notas", data.msg || "(sin notas)"]
+        ];
+        var dl = doc.createElement("dl");
+        dl.className = "terms";
+        lines.forEach(function (pair) {
+          var dt = doc.createElement("dt");
+          dt.textContent = pair[0];
+          var dd = doc.createElement("dd");
+          dd.textContent = pair[1];
+          dl.appendChild(dt);
+          dl.appendChild(dd);
+        });
+        body.appendChild(dl);
+      }
+
+      var dialog = $("#crew-dialog");
+      if (dialog) {
+        try {
+          if (has(dialog.showModal)) dialog.showModal();
+          else { dialog.setAttribute("open", ""); dialog.style.display = "block"; }
+        } catch (e) {
+          setState("Contrato firmado por " + name + " (sin diálogo disponible).", false);
+        }
+      }
+    });
+
+    form.addEventListener("reset", function () {
+      setTimeout(function () {
+        if (shareOut && shareInput) shareOut.textContent = shareInput.value;
+        if (msgCount) msgCount.textContent = "0";
+        if (passBar) passBar.style.width = "0";
+        if (passHint) passHint.textContent = "Fuerza: sin abrir";
+        if (fileList) fileList.textContent = "Ningún archivo elegido.";
+        if (msg) msg.hidden = true;
+        if (stateOut) stateOut.textContent = "Sin validar todavía.";
+      }, 0);
+    });
+
+    var demo = $("#fill-demo");
+    if (demo) {
+      demo.addEventListener("click", function () {
+        var set = function (id, value) { var el = $(id); if (el) el.value = value; };
+        set("#f-name", "Perro Negro");
+        set("#f-mail", "perro@taberna.example");
+        set("#f-pass", "Kraken#2026");
+        set("#f-url", "https://perronegro.example");
+        set("#f-years", "12");
+        set("#f-msg", "Sé nadar, mentir y contar hasta veinte sin usar los dedos.");
+        if (msgInput) msgInput.dispatchEvent(new Event("input"));
+        if (passInput) passInput.dispatchEvent(new Event("input"));
+        setState("Tripulante de ejemplo cargado. Falta aceptar el código.", false);
+      });
+    }
+  }
+
+  /* ---------- Diálogo ---------- */
+  var dialog = $("#crew-dialog");
+  var closeBtn = $("#dialog-close");
+  if (dialog && closeBtn) {
+    closeBtn.addEventListener("click", function () {
+      if (has(dialog.close)) dialog.close();
+      else { dialog.removeAttribute("open"); dialog.style.display = "none"; }
+    });
+  }
+
+  /* ---------- Tripulación: template + localStorage ---------- */
+  var crew = [
+    { role: "Capitán", name: "Morgan el Viejo" },
+    { role: "Timonel", name: "Inés de la Bruma" },
+    { role: "Vigía", name: "Anselmo el Tuerto" },
+    { role: "Cocinero", name: "Barba de Grasa" }
+  ];
+  var list = $("#crew-list");
+  var tpl = $("#crew-template");
+  if (list && tpl && tpl.content) {
+    crew.forEach(function (member) {
+      var node = tpl.content.cloneNode(true);
+      var roleEl = node.querySelector ? node.querySelector(".crew-role") : null;
+      var nameEl = node.querySelector ? node.querySelector(".crew-name") : null;
+      if (roleEl) roleEl.textContent = member.role;
+      if (nameEl) nameEl.textContent = member.name;
+      list.appendChild(node);
+    });
+  }
+
+  var captainName = $("#captain-name");
+  var captainInput = $("#captain-input");
+  var captainSave = $("#captain-save");
+  var savedCaptain = store.get(STORE_KEY + ".captain", "");
+  if (savedCaptain && captainName) captainName.textContent = savedCaptain;
+  if (savedCaptain && captainInput) captainInput.value = savedCaptain;
+  if (captainSave && captainInput) {
+    captainSave.addEventListener("click", function () {
+      var value = captainInput.value.trim();
+      if (!value) return;
+      if (captainName) captainName.textContent = value;
+      store.set(STORE_KEY + ".captain", value);
+    });
+  }
+
+  /* ---------- Portapapeles ---------- */
+  var copyBtn = $("#copy-btn");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", function () {
+      var text = "Manifiesto de La Taberna del Kraken\nCapitán: " +
+        ((captainInput && captainInput.value.trim()) || "sin firmar") + "\nTripulación: " +
+        crew.map(function (m) { return m.role + " " + m.name; }).join("; ");
+      var done = function () { copyBtn.textContent = "Copiado ✓"; setTimeout(function () { copyBtn.textContent = "Copiar el manifiesto"; }, 1600); };
+      try {
+        if (navigator.clipboard && has(navigator.clipboard.writeText)) {
+          navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+          return;
+        }
+      } catch (e) {}
+      fallbackCopy(text, done);
+    });
+  }
+  function fallbackCopy(text, done) {
+    try {
+      var area = doc.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      doc.body.appendChild(area);
+      area.select();
+      var ok = doc.execCommand && doc.execCommand("copy");
+      doc.body.removeChild(area);
+      if (ok) done();
+    } catch (e) {}
+  }
+
+  /* ---------- Progreso del vigía ---------- */
+  var days = $("#days");
+  var daysOut = $("#days-out");
+  if (days && daysOut) {
+    var syncDays = function () { daysOut.textContent = days.value; };
+    days.addEventListener("input", syncDays);
+    syncDays();
+  }
+
+  /* ---------- Informe de capacidades ---------- */
+  var note = $("#support-note");
+  var engineState = $("#engine-state");
+  if (note) {
+    var checks = [
+      ["grid", window.CSS && CSS.supports ? CSS.supports("display", "grid") : false],
+      ["flex", window.CSS && CSS.supports ? CSS.supports("display", "flex") : false],
+      ["variables CSS", window.CSS && CSS.supports ? CSS.supports("--x", "1") : false],
+      ["sticky", window.CSS && CSS.supports ? CSS.supports("position", "sticky") : false],
+      ["<dialog>", has(window.HTMLDialogElement)],
+      ["IntersectionObserver", !!window.IntersectionObserver],
+      ["canvas 2D", !!ctx2d],
+      ["localStorage", (function () { try { return !!window.localStorage; } catch (e) { return false; } })()]
+    ];
+    note.textContent = checks.map(function (pair) {
+      return (pair[1] ? "✓ " : "✗ ") + pair[0];
+    }).join(" · ");
+    if (engineState) {
+      var okCount = checks.filter(function (p) { return p[1]; }).length;
+      engineState.textContent = okCount + " de " + checks.length + " capacidades detectadas.";
+    }
+  }
+
+  /* ---------- Teclado ---------- */
+  doc.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      var d = $("#crew-dialog");
+      if (d && d.hasAttribute && d.hasAttribute("open") && has(d.close)) {
+        try { d.close(); } catch (e) {}
+      }
+    }
+  });
+})();</script></body></html></body>
