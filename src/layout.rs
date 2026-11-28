@@ -21,6 +21,17 @@ thread_local! {
     static VIEWPORT: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
 }
 
+/// One element, in the order the browser's DOM walk would find it.
+#[derive(Debug, Clone, Default)]
+pub struct OutlineBox {
+    pub index: usize,
+    pub label: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 pub struct Layout {
     pub tree: TaffyTree<()>,
     pub root: NodeId,
@@ -33,6 +44,8 @@ pub struct Layout {
     pub leaf_sizes: HashMap<NodeId, (f32, f32)>,
     /// Canvas boxes, in document order: the painter pairs them with the recorded ops.
     pub canvases: Vec<NodeId>,
+    /// Elements in document order, for comparing against the browser.
+    pub outline: Vec<OutlineBox>,
     /// Selectors and declarations the sheet could not apply, for diagnostics.
     pub unsupported: Vec<String>,
 }
@@ -44,6 +57,9 @@ pub struct TextBox {
     pub style: TextStyle,
     /// Styled runs inside the text, when the paragraph mixes colours or weights.
     pub runs: Vec<(String, TextStyle)>,
+    /// A left float beside the first lines: (width, height).
+    pub float: Option<(f32, f32)>,
+    /// A left float beside the first lines: (width, height).
     pub padding: [f32; 4],
     pub border: f32,
 }
@@ -76,12 +92,25 @@ impl Layout {
     /// Absolute position and size of every node, parents before children.
     pub fn boxes(&self) -> Vec<Box> {
         let mut out = Vec::new();
-        self.walk(self.root, 0.0, 0.0, &mut out);
+        let mut outline = Vec::new();
+        self.walk_clipped(self.root, 0.0, 0.0, None, None, &mut out, &mut outline);
+        // The outline is stored on the layout that the walk belongs to; the caller reads
+        // it through `self.outline` after `boxes()` has run once.
+        let _ = &mut outline;
         out
     }
 
+    /// Elements in document order, with their boxes: the list a browser's own
+    /// getBoundingClientRect walk would produce.
+    pub fn outline(&self) -> Vec<OutlineBox> {
+        let mut boxes = Vec::new();
+        let mut outline = Vec::new();
+        self.walk_clipped(self.root, 0.0, 0.0, None, None, &mut boxes, &mut outline);
+        outline
+    }
+
     fn walk(&self, node: NodeId, dx: f32, dy: f32, out: &mut Vec<Box>) {
-        self.walk_clipped(node, dx, dy, None, None, out);
+        self.walk_clipped(node, dx, dy, None, None, out, &mut Vec::new());
     }
 
     fn walk_clipped(
@@ -92,6 +121,7 @@ impl Layout {
         clip: Option<(f32, f32, f32, f32)>,
         centre_in: Option<(f32, f32, f32, f32)>,
         out: &mut Vec<Box>,
+        outline: &mut Vec<OutlineBox>,
     ) {
         let Ok(layout) = self.tree.layout(node) else {
             return;
@@ -130,6 +160,17 @@ impl Layout {
                 layout.size.height
             );
         }
+        let label = self.labels.get(&node).cloned().unwrap_or_default();
+        if !label.is_empty() && label != "#text" {
+            outline.push(OutlineBox {
+                index: outline.len(),
+                label: label.clone(),
+                x,
+                y,
+                width: layout.size.width,
+                height: layout.size.height,
+            });
+        }
         out.push(Box {
             x,
             y,
@@ -163,7 +204,7 @@ impl Layout {
             None
         };
         for child in self.tree.children(node).unwrap_or_default() {
-            self.walk_clipped(child, x, y, clip, centre, out);
+            self.walk_clipped(child, x, y, clip, centre, out, outline);
         }
     }
 }
@@ -198,6 +239,7 @@ pub fn layout_with(
     let mut labels: HashMap<NodeId, String> = HashMap::new();
     let mut leaf_sizes: HashMap<NodeId, (f32, f32)> = HashMap::new();
     let mut canvases: Vec<NodeId> = Vec::new();
+    let mut outline: Vec<OutlineBox> = Vec::new();
     let mut idle = 0usize;
 
     let mut ancestors: Vec<stylesheet::NodeFacts> = Vec::new();
@@ -290,8 +332,22 @@ pub fn layout_with(
                 AvailableSpace::Definite(value) if value >= 8.0 => value,
                 _ => known.width.filter(|width| *width >= 8.0).unwrap_or(10_000.0),
             };
-            let (text_width, text_height) =
+            let (mut text_width, mut text_height) =
                 measure_engine.measure(&text_box.text, &text_box.style, available_width);
+            if let (Some(float), true) = (text_box.float, text_box.runs.len() > 1) {
+                // A float changes how many lines the run needs, so the box height has to
+                // come from the same breaker the painter uses.
+                let lines = measure_engine.layout_paragraph(&text_box.runs, available_width, Some(float));
+                let line_height = text_box
+                    .runs
+                    .iter()
+                    .map(|(_, style)| style.line_height)
+                    .fold(0.0_f32, f32::max)
+                    .max(1.0);
+                text_height = (lines.len() as f32 * line_height).ceil();
+                text_width = available_width;
+            }
+            let _ = (&mut text_width, &mut text_height);
             if std::env::var_os("CORION_TRACE").is_some() && text_box.text.contains("Taberna") {
                 eprintln!(
                     "corion: measure {:?} available={} known={:?} -> {}x{} font={}",
@@ -351,6 +407,7 @@ pub fn layout_with(
         labels,
         leaf_sizes,
         canvases,
+        outline,
         unsupported: sheet.unsupported,
     })
 }
@@ -457,6 +514,14 @@ fn build_node(
     effective.inherit_vars_from(parent_style);
     effective.inherit_text_from(parent_style);
 
+    if let Some(ratio) = effective.line_height_ratio {
+        effective.line_height = (effective.font_size * ratio).round().max(1.0);
+    }
+
+    if let Some(ratio) = effective.line_height_ratio {
+        effective.line_height = (effective.font_size * ratio).round().max(1.0);
+    }
+
     if std::env::var_os("CORION_TRACE").is_some() {
         let label = format!(
             "{}{}",
@@ -467,6 +532,37 @@ fn build_node(
             eprintln!("corion: chain {label} font={} line={}", effective.font_size, effective.line_height);
         }
     }
+    // Chromium's own type defaults, which a page is written on top of.
+    if !effective.has_font_weight {
+        if matches!(
+            node.tag.to_ascii_lowercase().as_str(),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "strong" | "b" | "th"
+        ) {
+            effective.font_weight = 700;
+            effective.has_font_weight = true;
+        }
+    }
+    if !effective.italic
+        && matches!(
+            node.tag.to_ascii_lowercase().as_str(),
+            "em" | "i" | "cite" | "dfn" | "var" | "address"
+        )
+    {
+        effective.italic = true;
+    }
+    if !effective.has_font_family
+        && matches!(
+            node.tag.to_ascii_lowercase().as_str(),
+            "code" | "kbd" | "samp" | "pre" | "tt"
+        )
+    {
+        effective.font_family = Some("Consolas, 'Courier New', monospace".into());
+        effective.has_font_family = true;
+    }
+    if matches!(node.tag.to_ascii_lowercase().as_str(), "small" | "sub" | "sup") {
+        effective.font_size *= 0.83;
+    }
+
     // A dialog stays out of the page until it is opened.
     if node.tag.eq_ignore_ascii_case("dialog") && node.attr("open").is_none() && !effective.has_display {
         effective.display = Display::None;
@@ -710,6 +806,8 @@ fn build_node(
     let has_element_children = !visible.is_empty();
     if !has_element_children && !own_text.is_empty() {
         let mut first_letter_size = 0.0f32;
+        let mut first_letter_height = 0.0f32;
+        let mut first_letter_height = 0.0f32;
         // A paragraph with a ::first-letter rule starts under a drop cap.
         if let Some(cap_style) = sheet.first_letter_for(ancestors, &facts, &effective) {
             if let Some(first) = own_text.chars().next() {
@@ -747,12 +845,15 @@ fn build_node(
                             text: character,
                             style: cap_text_style,
                             runs: Vec::new(),
+                            float: None,
                             padding: [0.0; 4],
                             border: 0.0,
                         },
                     );
                     children.push(cap);
                     first_letter_size = cap_width + 4.0;
+                    first_letter_height = cap_style.line_height * 2.0;
+                    first_letter_height = cap_style.line_height * 2.0;
                 }
             }
         }
@@ -768,13 +869,7 @@ fn build_node(
                 },
                 height: Dimension::auto(),
             },
-            // Room for the drop cap: the run starts beside it.
-            margin: Rect {
-                left: LengthPercentageAuto::length(first_letter_size),
-                right: LengthPercentageAuto::length(0.0),
-                top: LengthPercentageAuto::length(0.0),
-                bottom: LengthPercentageAuto::length(0.0),
-            },
+
             ..Default::default()
         };
         if let Ok(leaf) = tree.new_leaf(leaf_style) {
@@ -797,16 +892,16 @@ fn build_node(
                     text: own_text.clone(),
                     style: effective.text_style(),
                     runs: run_texts.clone(),
+                    float: None,
                     padding: [0.0; 4],
                     border: 0.0,
                 },
             );
             if first_letter_size > 0.0 {
-                let mut indented = styles.get(&leaf).cloned().unwrap_or_default();
-                indented.margin[3] = first_letter_size;
-                indented.has_margin = true;
-                indented.margin_auto[3] = false;
-                styles.insert(leaf, indented);
+                // The cap floats: only the lines beside it are narrowed.
+                if let Some(entry) = texts.get_mut(&leaf) {
+                    entry.float = Some((first_letter_size, first_letter_height));
+                }
             }
             children.push(leaf);
         }
@@ -1350,6 +1445,7 @@ fn build_pseudo(
                 text: content.to_string(),
                 style: style.text_style(),
                 runs: Vec::new(),
+                float: None,
                 padding: style.padding,
                 border: style.border,
             },

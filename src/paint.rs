@@ -450,6 +450,7 @@ pub fn paint(
                     node.y + style.border + style.padding[0],
                     max_width,
                     node.clip,
+                    text_box.float,
                 );
                 let _ = drawn;
             } else {

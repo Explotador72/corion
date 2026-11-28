@@ -263,7 +263,13 @@ pub struct Style {
     pub color: Color,
     pub font_size: f32,
     pub line_height: f32,
+    /// When `line-height` is a unitless number it is a ratio of the font size, and can
+    /// only be applied once the font size is final.
+    pub line_height_ratio: Option<f32>,
     pub font_weight: u16,
+    pub italic: bool,
+    /// Spacing added after every glyph, in pixels.
+    pub letter_spacing: f32,
     pub text_align: TextAlign,
     pub font_family: Option<String>,
     pub has_font_family: bool,
@@ -348,7 +354,10 @@ impl Default for Style {
             color: Color::from_rgba8(232, 232, 244, 255),
             font_size: 13.0,
             line_height: 16.0,
+            line_height_ratio: None,
             font_weight: 400,
+            italic: false,
+            letter_spacing: 0.0,
             text_align: TextAlign::Left,
             font_family: None,
             has_font_family: false,
@@ -800,12 +809,20 @@ pub fn apply(style: &mut Style, declarations: &str) -> Vec<String> {
             "overflow" | "overflow-x" | "overflow-y" => {
                 style.clip = value.contains("hidden") || value.contains("auto") || value.contains("scroll");
             }
+            "letter-spacing" => {
+                style.letter_spacing = resolve_px(value, style.font_size).unwrap_or(0.0);
+            }
+            "font-style" => {
+                style.italic = value.contains("italic") || value.contains("oblique");
+            }
             "line-height" => {
-                style.line_height = if let Some(number) = value.parse::<f32>().ok() {
-                    (style.font_size * number).round()
+                if let Ok(number) = value.trim().parse::<f32>() {
+                    // A bare number is a ratio of the element's font size.
+                    style.line_height_ratio = Some(number);
+                    style.line_height = (style.font_size * number).round();
                 } else {
-                    px(value).unwrap_or(style.line_height)
-                };
+                    style.line_height = px(value).unwrap_or(style.line_height);
+                }
                 style.has_line_height = true;
             }
             _ => unknown.push(name),
@@ -826,9 +843,18 @@ impl Style {
             self.font_size = from.font_size;
             self.has_font_size = true;
         }
+        if let Some(ratio) = from.line_height_ratio {
+            self.line_height_ratio = Some(ratio);
+        }
         if from.has_line_height {
             self.line_height = from.line_height;
             self.has_line_height = true;
+        }
+        if from.italic {
+            self.italic = true;
+        }
+        if from.letter_spacing.abs() > 0.001 {
+            self.letter_spacing = from.letter_spacing;
         }
         if from.has_font_weight {
             self.font_weight = from.font_weight;
@@ -1007,6 +1033,8 @@ impl Style {
             align: self.text_align,
             opacity: self.opacity,
             family: self.font_family.clone(),
+            italic: self.italic,
+            letter_spacing: self.letter_spacing,
             uppercase: self.uppercase,
             background: None,
         }
@@ -1487,6 +1515,18 @@ fn length(value: &str) -> Length {
     let value = value.trim();
     if value == "auto" {
         return Length::Auto;
+    }
+    // clamp(), min(), max() and calc() are evaluated with their real bounds, not by
+    // taking the middle term: `clamp(44px,6vw,64px)` must give 64. Percentages inside
+    // them depend on the container, which is not known here, so those keep the old path.
+    let evaluated = value.starts_with("clamp(")
+        || value.starts_with("min(")
+        || value.starts_with("max(")
+        || value.starts_with("calc(");
+    if evaluated && !value.contains('%') {
+        if let Some(pixels) = resolve_px(value, ROOT_FONT) {
+            return Length::Px(pixels);
+        }
     }
     if let Some(inner) = value.strip_prefix("clamp(").and_then(|rest| rest.strip_suffix(')')) {
         let parts: Vec<&str> = inner.split(',').map(str::trim).collect();

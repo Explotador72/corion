@@ -18,6 +18,9 @@ pub struct TextStyle {
     pub line_height: f32,
     pub color: Color,
     pub weight: u16,
+    pub italic: bool,
+    /// Extra space after every glyph, as the browser applies it.
+    pub letter_spacing: f32,
     pub align: crate::style::TextAlign,
     pub opacity: f32,
     pub family: Option<String>,
@@ -33,6 +36,8 @@ impl Default for TextStyle {
             line_height: 16.0,
             color: Color::from_rgba8(232, 232, 244, 255),
             weight: 400,
+            italic: false,
+            letter_spacing: 0.0,
             align: crate::style::TextAlign::Left,
             opacity: 1.0,
             family: None,
@@ -78,6 +83,68 @@ impl TextEngine {
     }
 
     /// Paint a run whose top-left corner is `(x, y)`.
+
+    /// Break a paragraph into lines, honouring a left float for the lines that sit
+    /// beside it. Measuring and painting share this, so the box is the run's real height.
+    pub fn layout_paragraph(
+        &mut self,
+        runs: &[(String, TextStyle)],
+        max_width: f32,
+        float: Option<(f32, f32)>,
+    ) -> Vec<(Vec<(String, TextStyle, f32)>, f32)> {
+        let mut lines: Vec<(Vec<(String, TextStyle, f32)>, f32)> = Vec::new();
+        let mut current: Vec<(String, TextStyle, f32)> = Vec::new();
+        let mut cursor_x = 0.0f32;
+        let mut line_top = 0.0f32;
+        let mut line_height = 0.0f32;
+
+        for (run_text, style) in runs {
+            line_height = line_height.max(style.line_height.max(1.0));
+            for word in run_text.split_whitespace() {
+                let width = self.advance(word, style);
+                let space = self.advance(" ", style);
+                let (indent, available) = match float {
+                    Some((float_width, float_height)) if line_top < float_height => {
+                        (float_width, max_width - float_width)
+                    }
+                    _ => (0.0, max_width),
+                };
+                let used = cursor_x - indent;
+                let needed = if used > 0.0 { space + width } else { width };
+                if used > 0.0 && used + needed > available {
+                    lines.push((std::mem::take(&mut current), line_top));
+                    line_top += line_height;
+                    cursor_x = 0.0;
+                    let (next_indent, next_available) = match float {
+                        Some((float_width, float_height)) if line_top < float_height => {
+                            (float_width, max_width - float_width)
+                        }
+                        _ => (0.0, max_width),
+                    };
+                    let _ = next_available;
+                    cursor_x = next_indent;
+                    current.push((word.to_string(), style.clone(), cursor_x));
+                    cursor_x += width;
+                    continue;
+                }
+                if used > 0.0 {
+                    cursor_x += space;
+                } else if current.is_empty() {
+                    cursor_x = indent;
+                }
+                current.push((word.to_string(), style.clone(), cursor_x));
+                cursor_x += width;
+            }
+        }
+        if !current.is_empty() {
+            lines.push((current, line_top));
+        }
+        if lines.is_empty() {
+            lines.push((Vec::new(), 0.0));
+        }
+        lines
+    }
+
     /// Draw several styled runs as one paragraph: the words are placed in order, the
     /// line breaks when the next one does not fit, and a run that carries a background
     /// paints it under its own glyphs.
@@ -89,7 +156,44 @@ impl TextEngine {
         y: f32,
         max_width: f32,
         clip: Option<(f32, f32, f32, f32)>,
+        float: Option<(f32, f32)>,
     ) -> f32 {
+        if float.is_some() {
+            let lines = self.layout_paragraph(runs, max_width, float);
+            let mut height = 0.0f32;
+            for (words, line_top) in &lines {
+                let line_height = words
+                    .iter()
+                    .map(|(_, style, _)| style.line_height)
+                    .fold(0.0_f32, f32::max)
+                    .max(1.0);
+                for (word, style, word_x) in words {
+                    if let Some(background) = style.background {
+                        let mut paint = tiny_skia::Paint::default();
+                        paint.set_color(background);
+                        let width = self.advance(word, style);
+                        if let Some(rect) = tiny_skia::Rect::from_xywh(
+                            x + word_x - 2.0,
+                            y + line_top + 1.0,
+                            width + 4.0,
+                            line_height - 2.0,
+                        ) {
+                            let path = tiny_skia::PathBuilder::from_rect(rect);
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                tiny_skia::FillRule::Winding,
+                                tiny_skia::Transform::identity(),
+                                None,
+                            );
+                        }
+                    }
+                    self.draw(pixmap, word, style, x + word_x, y + line_top, 10_000.0, clip);
+                }
+                height = line_top + line_height;
+            }
+            return height;
+        }
         let mut cursor_x = x;
         let mut cursor_y = y;
         let mut line_height = 0.0f32;
@@ -220,6 +324,15 @@ impl TextEngine {
         }
     }
 
+    /// Every family the system has, for the probes.
+    pub fn families(&self) -> Vec<String> {
+        self.font_system
+            .db()
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.to_string()))
+            .collect()
+    }
+
     /// Is this family installed?
     fn has_family(&self, name: &str) -> bool {
         self.font_system
@@ -237,6 +350,13 @@ impl TextEngine {
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
         buffer.set_size(Some(max_width.max(1.0)), None);
         let mut attrs = Attrs::new().weight(cosmic_text::Weight(style.weight));
+        if style.italic {
+            attrs = attrs.style(cosmic_text::Style::Italic);
+        }
+        if style.letter_spacing.abs() > 0.01 {
+            // cosmic-text takes the tracking as a fraction of the em.
+            attrs = attrs.letter_spacing(style.letter_spacing / style.font_size.max(1.0));
+        }
         if let Some(family) = &style.family {
             // The list is a fallback chain: take the first family the system has.
             for candidate in family.split(',') {
