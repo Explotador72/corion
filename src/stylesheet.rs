@@ -104,7 +104,7 @@ impl NodeFacts {
                 return false;
             }
             rest = &rest[position..];
-        } else {
+        } else if !body.is_empty() {
             return self.tag == body.to_ascii_lowercase();
         }
 
@@ -284,7 +284,9 @@ impl Stylesheet {
                 if let Some(position) = selector.find(':') {
                     let name = &selector[position + 1..];
                     let name = name.split_whitespace().next().unwrap_or(name);
-                    if !SUPPORTED_PSEUDOS.contains(&name) {
+                    // :not(...) is matched by the negation in NodeFacts::matches, so it
+                    // is supported even though it is not in the list.
+                    if !SUPPORTED_PSEUDOS.contains(&name) && !name.starts_with("not(") {
                         unsupported_pseudo = true;
                     }
                 }
