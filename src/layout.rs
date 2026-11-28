@@ -30,6 +30,9 @@ pub struct OutlineBox {
     pub y: f32,
     pub width: f32,
     pub height: f32,
+    pub font_size: f32,
+    pub line_height: f32,
+    pub font_weight: u16,
 }
 
 pub struct Layout {
@@ -169,6 +172,9 @@ impl Layout {
                 y,
                 width: layout.size.width,
                 height: layout.size.height,
+                font_size: style.font_size,
+                line_height: style.line_height,
+                font_weight: style.font_weight,
             });
         }
         out.push(Box {
@@ -886,6 +892,17 @@ fn build_node(
                 let probe = effective.text_style();
                 eprintln!("corion: lede font={} line={} runs={}", probe.font_size, probe.line_height, run_texts.len());
             }
+            if std::env::var_os("CORION_TRACE").is_some()
+                && node.attr("class").map(|c| c.contains("eyebrow")).unwrap_or(false)
+            {
+                let probe = effective.text_style();
+                eprintln!(
+                    "corion: eyebrow leaf font={} line={} text={:?}",
+                    probe.font_size,
+                    probe.line_height,
+                    own_text.chars().take(12).collect::<String>()
+                );
+            }
             texts.insert(
                 leaf,
                 TextBox {
@@ -1388,7 +1405,7 @@ fn collect_runs(
 fn is_text_container(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
-        "p" | "li" | "blockquote" | "figcaption" | "dd" | "dt" | "td" | "th" | "summary"
+        "p" | "blockquote" | "figcaption" | "dd" | "dt" | "td" | "th" | "summary"
             | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "label" | "cite" | "footer" | "address"
             | "caption" | "legend" | "option" | "small" | "strong" | "em"
     )

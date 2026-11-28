@@ -17,8 +17,16 @@ fn main() {
     let laid_out = layout::layout(&node, width, height, &mut engine).expect("layout");
     for entry in laid_out.outline() {
         println!(
-            "{}|{}|{:.1}|{:.1}|{:.1}|{:.1}",
-            entry.index, entry.label, entry.x, entry.y, entry.width, entry.height
+            "{}|{}|{:.1}|{:.1}|{:.1}|{:.1}|{:.2}|{:.2}|{}",
+            entry.index,
+            entry.label,
+            entry.x,
+            entry.y,
+            entry.width,
+            entry.height,
+            entry.font_size,
+            entry.line_height,
+            entry.font_weight
         );
     }
 }

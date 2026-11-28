@@ -289,8 +289,9 @@ impl TextEngine {
                 crate::style::TextAlign::Left => 0.0,
             };
             for glyph in run.glyphs {
-                // Browsers centre the leading: half of it sits above the baseline.'s run.
-                let leading = ((style.line_height - style.font_size) / 2.0).max(0.0);
+                // The baseline sits this far below the line box top: measured against the browser.
+                let factor: f32 = std::env::var("CORION_BASELINE").ok().and_then(|value| value.parse().ok()).unwrap_or(0.73);
+                let leading = -(style.line_height - style.font_size) * factor;
                 let physical = glyph.physical((x + shift, y + run.line_y - leading), 1.0);
                 let mut pixels: Vec<(i32, i32, cosmic_text::Color)> = Vec::new();
                 self.swash_cache.with_pixels(
