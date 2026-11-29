@@ -1,5 +1,6 @@
 // Screenshot a local file in Chromium: the target Corion has to match.
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { existsSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -18,8 +19,9 @@ const chrome = spawn(CHROME, [
   '--hide-scrollbars', '--force-device-scale-factor=1',
   `--remote-debugging-port=${PORT}`,
   // One profile per run: a Chrome that dies without cleaning leaves a lock behind, and the
-  // next capture waits on it forever.
-  `--user-data-dir=C:/Core/IA-Local/temp/corion/chrome-page-${process.pid}`,
+  // next capture waits on it forever. It lives outside the repository, because a profile
+  // holds cookies and keys and must never be committable.
+  `--user-data-dir=${tmpdir().replace(/\\/g, '/')}/corion-chrome-page-${process.pid}`,
   `--window-size=${width},${height}`, 'about:blank',
 ], { stdio: 'ignore' });
 

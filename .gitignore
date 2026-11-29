@@ -30,3 +30,10 @@
 /crop-*.png
 /tabular*
 /chrome-page-*/
+
+# Browser profiles: they hold cookies and API keys and must never be committable.
+chrome-*
+edge-*
+*/shared_proto_db/
+*/Local State
+*/Cookies

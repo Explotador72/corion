@@ -1,5 +1,6 @@
 // Every element's geometry and computed type, straight from Chromium.
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { writeFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -14,7 +15,8 @@ const chrome = spawn(CHROME, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--hide-scrollbars', '--force-device-scale-factor=1',
   `--remote-debugging-port=${PORT}`,
-  '--user-data-dir=C:/Core/IA-Local/temp/corion/chrome-dom',
+  // Outside the repository: a browser profile holds cookies and keys.
+  `--user-data-dir=${tmpdir().replace(/\\/g, '/')}/corion-chrome-dom`,
   `--window-size=${width},${height}`, 'about:blank',
 ], { stdio: 'ignore' });
 
